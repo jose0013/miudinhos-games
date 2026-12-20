@@ -3,9 +3,9 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261221d";
-import { createStore } from "./store.js?v=20261221d";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261221d";
+import { CONFIG } from "./config.js?v=20261221e";
+import { createStore } from "./store.js?v=20261221e";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261221e";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -951,8 +951,12 @@ const statsYearSelect = () => `<select data-change="statsYear" aria-label="Perí
 const inStatsYear = (e, Y) => !Y || entryYear(e) === Y || inYear(e.started_on, Y) || (isPlat(e) && inYear(e.platinum_on, Y));
 // jogos zerados em cada ano (para a visão geral)
 function yearBars(entries) {
-  const c = {}; entries.filter((e) => e.status === "zerado" && e.finished_on).forEach((e) => { const k = String(e.finished_on).slice(0, 4); c[k] = (c[k] || 0) + 1; });
-  const ys = Object.keys(c).sort(); if (!ys.length) return empty("Nenhum jogo zerado com data ainda. Preencha “Zerei em” nas avaliações.");
+  const c = {}; entries.filter((e) => e.status === "zerado" && zDate(e)).forEach((e) => { const k = zDate(e).slice(0, 4); c[k] = (c[k] || 0) + 1; });
+  if (!Object.keys(c).length) return empty("Nenhum jogo zerado ainda.");
+  // sempre pelo menos 5 anos seguidos até o atual, para uma barra sozinha não ocupar o gráfico todo
+  const now = new Date().getFullYear(), from = Math.min(now - 4, ...Object.keys(c).map(Number)), ys = [];
+  if (now - from > 11) ys.push(...Object.keys(c).sort()); else for (let y = from; y <= now; y++) ys.push(String(y));
+  ys.forEach((k) => (c[k] ||= 0));
   const max = Math.max(...Object.values(c), 1);
   return `<div class="mbars yb" style="grid-template-columns:repeat(${Math.max(ys.length, 4)}, minmax(0, 1fr))">${ys.map((k) => `<div class="mb" title="${k}: ${c[k]}"><span>${c[k]}</span><i style="height:${(c[k] / max) * 100}%"></i><small>${k}</small></div>`).join("")}</div>`;
 }
