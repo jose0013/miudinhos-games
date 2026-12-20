@@ -108,7 +108,9 @@ function createLocalStore() {
     async loginOptions() { return db.members; },
     async signInAs(id) { setMe(id); },
     async signOut() { setMe(null); },
-    async loadAll() { return structuredClone(db); },
+    async loadAll() { return structuredClone({ steam_library: [], ...db }); },
+    async steam() { throw new Error("A integração com a Steam só funciona no site online."); },
+    async saveLibrary() {},
     async addGame(g) {
       const game = { id: uid(), cover_url: "", ...g, created_by: getMe(), created_at: now() };
       db.games.push(game); save(); return game;
@@ -177,7 +179,9 @@ async function createSupabaseStore() {
         sb.from("entries").select("*"),
         sb.from("comments").select("*"),
       ]).then((rs) => rs.map(ok));
-      return { members, games, entries, comments };
+      // a biblioteca da Steam vem à parte: se a tabela ainda não existir, o resto do site funciona
+      const lib = await sb.from("steam_library").select("user_id,appid,name,playtime,last_played").limit(20000);
+      return { members, games, entries, comments, steam_library: lib.error ? [] : lib.data };
     },
     async addGame(g) { return ok(await sb.from("games").insert({ ...g, created_by: meId }).select().single()); },
     async updateGame(id, patch) { ok(await sb.from("games").update(patch).eq("id", id)); },
@@ -192,6 +196,22 @@ async function createSupabaseStore() {
     async addComment(game_id, body) { ok(await sb.from("comments").insert({ game_id, user_id: meId, body })); },
     async deleteComment(id) { ok(await sb.from("comments").delete().eq("id", id)); },
     async updateMe(patch) { ok(await sb.from("members").update(patch).eq("id", meId)); },
+    // chama a função "steam" do Supabase (preços e biblioteca)
+    async steam(action, body = {}) {
+      const { data, error } = await sb.functions.invoke("steam", { body: { action, ...body } });
+      if (error) {
+        let msg = error.message;
+        try { msg = (await error.context.json()).error || msg; } catch {}
+        if (/Failed to send|not found|404/i.test(msg)) msg = "A função da Steam ainda não foi instalada no Supabase.";
+        throw new Error(msg);
+      }
+      return data;
+    },
+    async saveLibrary(games) {
+      ok(await sb.from("steam_library").delete().eq("user_id", meId));
+      const rows = games.map((g) => ({ user_id: meId, appid: g.appid, name: g.name.slice(0, 200), playtime: g.playtime || 0, last_played: g.last_played }));
+      for (let i = 0; i < rows.length; i += 500) ok(await sb.from("steam_library").insert(rows.slice(i, i + 500)));
+    },
     onAuthChange(cb) {
       let last;
       sb.auth.onAuthStateChange((_ev, session) => {

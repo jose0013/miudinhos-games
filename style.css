@@ -443,6 +443,26 @@ a.poster:hover { box-shadow: 0 0 0 3px var(--green), 0 6px 20px rgba(0,0,0,.5); 
 .tag.plat { background: rgba(255,255,255,.14); color: #fff; }
 .profile-hero .tags { margin: .2rem 0 .3rem; }
 
+
+/* ---------- Steam ---------- */
+.price { display: inline-flex; align-items: center; gap: .35rem; font-size: .82rem; white-space: nowrap; }
+.price b { background: #2c3440; color: #e8edf2; padding: .15rem .45rem; border-radius: 3px; font-weight: 700; }
+.price.loading { color: var(--muted); }
+.price.sale { background: #4c6b22; border-radius: 3px; padding-left: .1rem; gap: .3rem; }
+.price.sale i { font-style: normal; font-weight: 800; color: #beee11; background: #4c6b22; padding: .15rem .35rem; }
+.price.sale s { color: #8fa86b; font-size: .75rem; }
+.price.sale b { background: #344654; color: #beee11; }
+.price.lg { font-size: 1.05rem; }
+.shelf-item .price { align-self: flex-start; }
+.steam-card .store { display: inline-block; margin-top: .8rem; }
+.lib-owners { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin-top: .8rem; }
+.hours-badge { position: absolute; right: .35rem; bottom: .35rem; background: rgba(0,0,0,.8); color: #fff; font-size: .7rem; font-weight: 700; padding: .1rem .4rem; border-radius: 3px; }
+.lib-list { list-style: none; padding: 0; margin: 1rem 0 0; columns: 2 320px; column-gap: 2rem; }
+.lib-list li { display: flex; align-items: center; gap: .6rem; padding: .35rem 0; border-bottom: 1px solid var(--line); break-inside: avoid; font-size: .88rem; }
+.friend-steam { display: flex; align-items: center; gap: .4rem; padding: 0 1.1rem .8rem; color: var(--soft); font-size: .8rem; }
+.friend-steam .ico { width: 14px; height: 14px; color: var(--blue); }
+.linklike.small { font-size: .78rem; text-align: left; }
+
 /* ---------- tablet e celular ---------- */
 @media (max-width: 980px) {
   .cols, .cols.wide-left, .cols.even { grid-template-columns: minmax(0, 1fr); }

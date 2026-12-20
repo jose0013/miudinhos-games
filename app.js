@@ -32,8 +32,8 @@ const icon = (n, cls = "") => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-
 
 /* ================= estado ================= */
 let store;
-let S = { me: null, members: [], games: [], entries: [], comments: [] };
-const ui = { q: "", genre: "", sort: "media", mine: "", shelf: "jogando", drawPeople: null, drawMode: "algum", drawResult: null, descOpen: false, rankCat: "rating", listTab: "quero" };
+let S = { me: null, members: [], games: [], entries: [], comments: [], steam_library: [] };
+const ui = { q: "", genre: "", sort: "media", mine: "", shelf: "jogando", drawPeople: null, drawMode: "algum", drawResult: null, descOpen: false, rankCat: "rating", listTab: "quero", libAll: false };
 const $top = document.getElementById("top");
 const $main = document.getElementById("main");
 const $modal = document.getElementById("modal");
@@ -58,6 +58,41 @@ const entriesBy = (uid) => S.entries.filter((e) => e.user_id === uid);
 const myEntry = (gid) => S.entries.find((e) => e.game_id === gid && e.user_id === S.me.id);
 const rated = (gid) => entriesOf(gid).filter((e) => e.rating != null);
 const gameAvg = (gid) => avg(rated(gid).map((e) => +e.rating));
+/* ---- Steam ---- */
+const steamId = (g) => g?.steam_appid || +(String(g?.cover_url || "").match(/\/apps\/(\d+)\//)?.[1] || 0) || null;
+const steamImg = (appid, kind = "library_600x900") => `https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}/${kind}.jpg`;
+const libOf = (uid) => S.steam_library.filter((l) => l.user_id === uid);
+const libGame = (uid, appid) => (appid ? S.steam_library.find((l) => l.user_id === uid && l.appid === appid) : null);
+const steamGame = (appid) => S.games.find((g) => steamId(g) === appid);
+const hoursFmt = (min) => { const h = min / 60; return h >= 10 ? `${Math.round(h)} h` : h >= 1 ? `${fmt(h)} h` : `${Math.round(min)} min`; };
+// preços da Steam: pedidos em lote depois de desenhar a página, guardados por 30 minutos
+const priceCache = {}, pricePending = new Set();
+let priceBusy = false;
+function priceTag(appid, cls = "") {
+  if (!appid || store?.mode !== "supabase") return "";
+  const c = priceCache[appid];
+  if (!c || Date.now() - c.t > 30 * 60e3) { pricePending.add(appid); return c?.p ? priceHtml(c.p, cls) : `<span class="price loading ${cls}">…</span>`; }
+  return priceHtml(c.p, cls);
+}
+function priceHtml(p, cls) {
+  if (!p || p.none || p.err) return "";
+  const brl = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: p.currency || "BRL" });
+  return p.discount > 0
+    ? `<span class="price sale ${cls}"><i>-${p.discount}%</i><s>${brl(p.initial)}</s><b>${esc(p.text || brl(p.final))}</b></span>`
+    : `<span class="price ${cls}"><b>${esc(p.text || brl(p.final))}</b></span>`;
+}
+async function loadPendingPrices() {
+  if (priceBusy || !pricePending.size) return;
+  const ids = [...pricePending]; pricePending.clear(); priceBusy = true;
+  try {
+    const { prices } = await store.steam("prices", { appids: ids });
+    ids.forEach((id) => { priceCache[id] = { t: Date.now(), p: prices?.[id] || { none: true } }; });
+  } catch {
+    ids.forEach((id) => { priceCache[id] = { t: Date.now(), p: { err: true } }; });
+  }
+  priceBusy = false;
+  render();
+}
 const catAvg = (gid, key) => avg(entriesOf(gid).filter((e) => e[key] != null).map((e) => +e[key]));
 // gêneros dos jogos que alguém jogou (jogando, zerado, largado ou com nota); uid = só de uma pessoa
 function genreCounts(uid) {
@@ -326,6 +361,7 @@ function render() {
   const active = view === "jogo" ? "jogos" : view === "membro" || view === "comparar" ? "membros" : view === "sorteio" ? "backlog" : view;
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("active", a.dataset.nav === active));
   $main.innerHTML = (views[view] || viewHome)(id) + footer();
+  if (pricePending.size) setTimeout(loadPendingPrices, 0);
   if (view === "jogos" && ui.focusSearch) {
     const q = document.getElementById("q");
     q?.focus(); q?.setSelectionRange(q.value.length, q.value.length);
@@ -385,6 +421,7 @@ function memberSummary(m) {
         ${genres.length ? `<div><span class="mini-label">Gêneros que mais joga</span>${genres.map(([g, n]) => `<div class="mini-bar"><span>${esc(g)}</span><i style="width:${(n / maxG) * 100}%"></i><b>${n}</b></div>`).join("")}</div>` : ""}
       </div>
     </div>
+    ${libOf(m.id).length ? `<div class="friend-steam">${icon("grid")} ${libOf(m.id).length} jogos na Steam · ${Math.round(libOf(m.id).reduce((s, l) => s + l.playtime, 0) / 60)} h jogadas</div>` : ""}
     ${m.id !== S.me.id ? `<a class="friend-cmp" href="#/comparar/${m.id}">Comparar comigo →</a>` : `<a class="friend-cmp" href="#/membro/${m.id}">Meu perfil →</a>`}
   </article>`;
 }
@@ -453,11 +490,26 @@ function viewHome() {
         </section>
       </div>
 
+      ${wishPromos()}
+
       <section class="sec">
         <h2 class="sec-title">Atividade recente</h2>
         <div class="feed">${activityItems(10).map(activityRow).join("") || empty("Nada por aqui ainda. Busque um jogo lá em cima e dê sua nota!")}</div>
       </section>
     </div>`;
+}
+
+// jogos da lista de desejos (quero comprar / quero jogar) que estão em promoção na Steam
+function wishPromos() {
+  if (store.mode !== "supabase") return "";
+  const wished = S.games.filter((g) => steamId(g) && entriesOf(g.id).some((e) => e.status === "comprar" || e.status === "quero"));
+  wished.forEach((g) => priceTag(steamId(g)));
+  const sale = wished.filter((g) => priceCache[steamId(g)]?.p?.discount > 0).sort((a, b) => priceCache[steamId(b)].p.discount - priceCache[steamId(a)].p.discount);
+  if (!sale.length) return "";
+  return `<section class="sec">
+    <h2 class="sec-title">Em promoção na Steam <span class="muted count">da lista de desejos</span></h2>
+    <div class="shelf">${sale.map((g) => `<div class="shelf-item">${poster(g)}${priceTag(steamId(g))}<div class="who-row">${entriesOf(g.id).filter((e) => e.status === "comprar" || e.status === "quero").map((e) => avatar(member(e.user_id), "sm")).join("")}</div></div>`).join("")}</div>
+  </section>`;
 }
 
 function reviewCard(e) {
@@ -583,7 +635,7 @@ function viewGame(id) {
               <div class="row2">
                 <label>Comecei em<input type="date" name="started_on" value="${esc(mine.started_on || "")}"></label>
                 <label>Zerei em<input type="date" name="finished_on" value="${esc(mine.finished_on || "")}"></label>
-                <label>Horas jogadas<input type="number" name="hours" min="0" step="0.5" value="${mine.hours ?? ""}" placeholder="opcional"></label>
+                <label>Horas jogadas${libGame(S.me.id, steamId(g)) ? ` <span class="muted small">(Steam: ${hoursFmt(libGame(S.me.id, steamId(g)).playtime)})</span>` : ""}<input type="number" name="hours" min="0" step="0.5" value="${mine.hours ?? (libGame(S.me.id, steamId(g)) ? Math.round(libGame(S.me.id, steamId(g)).playtime / 6) / 10 : "")}" placeholder="opcional"></label>
               </div>
               <label>Review<textarea name="review" rows="3" maxlength="2000" placeholder="O que você achou da história, da gameplay, dos gráficos?">${esc(mine.review || "")}</textarea></label>
               <div class="row"><button class="btn primary">Salvar</button>${mine.rating != null ? `<button type="button" class="btn ghost" data-action="clear-rating">Tirar notas</button>` : ""}</div>
@@ -629,6 +681,12 @@ function viewGame(id) {
           ${facts.length ? `<section class="sec card">
             <h2 class="sec-title">Informações</h2>
             <dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+          </section>` : ""}
+          ${steamId(g) && store.mode === "supabase" ? `<section class="sec card steam-card">
+            <h2 class="sec-title">Preço na Steam</h2>
+            <div class="row">${priceTag(steamId(g), "lg") || `<span class="muted small">Sem preço na loja brasileira.</span>`}</div>
+            <a class="store" href="https://store.steampowered.com/app/${steamId(g)}/" target="_blank" rel="noopener">Abrir na Steam ↗</a>
+            ${S.members.filter((m) => libGame(m.id, steamId(g))).length ? `<p class="muted small lib-owners">Na biblioteca de: ${S.members.filter((m) => libGame(m.id, steamId(g))).map((m) => `${avatar(m, "sm")} ${esc(m.name)} <span class="muted">(${hoursFmt(libGame(m.id, steamId(g)).playtime)})</span>`).join(" ")}</p>` : ""}
           </section>` : ""}
           ${g.stores.length ? `<section class="sec card">
             <h2 class="sec-title">Onde comprar</h2>
@@ -754,6 +812,8 @@ function viewMember(id) {
           : empty("Nada nesta estante.")}
       </section>
 
+      ${steamLibrarySection(m)}
+
       <section class="sec">
         <h2 class="sec-title">Conquistas <span class="muted count">${ach.filter((a) => a.ok).length}/${ach.length}</span></h2>
         <div class="badges">${ach.map((a) => `<div class="badge ${a.ok ? "ok" : ""}" title="${esc(a.desc)}"><span class="b-ico">${a.icon}</span><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></div>`).join("")}</div>
@@ -764,6 +824,78 @@ function viewMember(id) {
         <div class="review-grid">${reviews.map(reviewCard).join("")}</div>
       </section>` : ""}
     </div>`;
+}
+
+function steamLibrarySection(m) {
+  const lib = libOf(m.id).slice().sort((a, b) => b.playtime - a.playtime);
+  if (!lib.length) {
+    return m.id === S.me.id && store.mode === "supabase"
+      ? `<section class="sec"><h2 class="sec-title">Biblioteca da Steam</h2><p class="muted">Importe seus jogos e horas da Steam em <a href="#/perfil" class="linklike">Editar perfil</a>.</p></section>`
+      : "";
+  }
+  const total = lib.reduce((s, l) => s + l.playtime, 0);
+  const played = lib.filter((l) => l.playtime > 0).length;
+  const top = lib.slice(0, 12);
+  return `<section class="sec">
+    <h2 class="sec-title">Biblioteca da Steam <span class="muted count">${lib.length} jogos · ${played} jogados · ${Math.round(total / 60)} h</span></h2>
+    <div class="poster-grid">${top.map((l) => {
+      const g = steamGame(l.appid);
+      const fake = { title: l.name, cover_url: steamImg(l.appid), background_url: steamImg(l.appid, "header") };
+      const overlay = `<span class="hours-badge">${hoursFmt(l.playtime)}</span>`;
+      return `<div class="grid-item">${g ? poster(g, { overlay }) : poster(fake, { link: false, overlay })}
+        <div class="gi-txt"><span class="gi-title">${esc(l.name)}</span>
+        ${g ? `<span class="muted small">na lista do grupo</span>` : m.id === S.me.id ? `<button class="linklike small" data-action="add-steam" data-appid="${l.appid}" data-name="${esc(l.name)}">+ Avaliar</button>` : ""}</div></div>`;
+    }).join("")}</div>
+    ${lib.length > 12 ? `<button class="btn ghost" data-action="lib-all">${ui.libAll ? "Esconder lista completa" : `Ver todos os ${lib.length} jogos`}</button>` : ""}
+    ${ui.libAll ? `<ol class="lib-list">${lib.map((l) => { const g = steamGame(l.appid); return `<li><span class="grow">${g ? `<a href="#/jogo/${g.id}" class="glink">${esc(l.name)}</a>` : esc(l.name)}</span><span class="muted small">${l.playtime ? hoursFmt(l.playtime) : "nunca jogado"}</span>${!g && m.id === S.me.id ? `<button class="linklike small" data-action="add-steam" data-appid="${l.appid}" data-name="${esc(l.name)}">+ Avaliar</button>` : ""}</li>`; }).join("")}</ol>` : ""}
+  </section>`;
+}
+
+// adiciona à lista do grupo um jogo da biblioteca da Steam (com os dados do RAWG, quando acha)
+async function addFromSteam(appid, name, btn) {
+  const existing = steamGame(appid);
+  if (existing) { location.hash = `#/jogo/${existing.id}`; return; }
+  btn && (btn.disabled = true, btn.textContent = "Adicionando…");
+  try {
+    let g = null;
+    if (hasRawg()) {
+      const res = await searchGames(name);
+      const norm = (t) => t.toLowerCase().replace(/[^a-z0-9]/g, "");
+      const hit = res.find((r) => norm(r.title) === norm(name)) || res[0];
+      if (hit) {
+        const known = S.games.find((x) => x.rawg_id === hit.rawg_id);
+        if (known) { location.hash = `#/jogo/${known.id}`; return; }
+        g = await gameDetails(hit.rawg_id);
+      }
+    }
+    g = { ...(g || { title: name, background_url: steamImg(appid, "header") }), cover_url: steamImg(appid), steam_appid: appid };
+    const created = await store.addGame(g);
+    const lib = libGame(S.me.id, appid);
+    if (lib?.playtime) await store.saveEntry(created.id, { hours: Math.round(lib.playtime / 6) / 10 });
+    await refresh();
+    toast(`${g.title} adicionado! Dê sua nota.`);
+    location.hash = `#/jogo/${created.id}`;
+  } catch (e) {
+    toast("Erro ao adicionar: " + e.message);
+    btn && (btn.disabled = false, btn.textContent = "+ Avaliar");
+  }
+}
+
+async function importSteam(btn) {
+  const input = document.getElementById("steam-profile");
+  const profile = input.value.trim();
+  if (!profile) { toast("Cole o link do seu perfil da Steam."); input.focus(); return; }
+  btn.disabled = true; btn.textContent = "Importando…";
+  try {
+    const res = await store.steam("library", { profile });
+    await store.saveLibrary(res.games);
+    await store.updateMe({ steam_id: res.steamid });
+    await refresh();
+    toast(`${res.games.length} jogos importados da Steam${res.persona ? ` (${res.persona})` : ""}!`);
+  } catch (e) {
+    toast("Erro: " + e.message);
+  }
+  btn.disabled = false; btn.textContent = "Importar biblioteca";
 }
 
 /* ================= comparar ================= */
@@ -870,6 +1002,7 @@ function viewBacklog() {
       <div class="grow"><a href="#/jogo/${g.id}" class="glink"><b>${esc(g.title)}</b></a><div class="muted small">${esc([year(g), g.genre].filter(Boolean).join(" · "))}</div>
         <div class="who-wants">${es.map((e) => `<span class="ws">${avatar(member(e.user_id), "sm")}${tab === "zerado" && e.finished_on ? ` <span class="muted small">${fmtDate(e.finished_on)}</span>` : ""}${e.rating != null && tab === "zerado" ? ` ${score(+e.rating)}` : ""}</span>`).join("")}</div></div>
       ${tab === "quero" || tab === "comprar" ? `<span class="want-count ${es.length === S.members.length ? "all" : ""}">${es.length === S.members.length ? "todos querem!" : `${es.length}/${S.members.length}`}</span>` : ""}
+      ${(tab === "quero" || tab === "comprar") ? priceTag(steamId(g)) : ""}
       ${gameAvg(g.id) != null && tab !== "zerado" ? `<span class="muted small hide-sm">galera ${fmt(gameAvg(g.id))}</span>` : ""}
     </div>`).join("")}</div>` : empty("Nada nesta lista ainda.")}
   </div>`;
@@ -1014,6 +1147,14 @@ function viewProfile() {
         <button class="btn primary">Salvar perfil</button>
       </form>
       <hr>
+      <div class="stack">
+        <h2 class="sec-title">Steam</h2>
+        ${store.mode === "supabase" ? `
+        <p class="muted small">Importe seus jogos e horas jogadas. Seu perfil precisa estar com <b>Detalhes dos jogos: Público</b> (Steam → Perfil → Editar perfil → Configurações de privacidade).</p>
+        <label>Link do seu perfil da Steam<input id="steam-profile" placeholder="https://steamcommunity.com/id/seu-nome" value="${me.steam_id ? `https://steamcommunity.com/profiles/${esc(me.steam_id)}` : ""}"></label>
+        <div class="row"><button type="button" class="btn" data-action="import-steam">Importar biblioteca</button>${libOf(me.id).length ? `<span class="muted small">${libOf(me.id).length} jogos importados. Importe de novo para atualizar as horas.</span>` : ""}</div>` : `<p class="muted small">A Steam funciona só no site online.</p>`}
+      </div>
+      <hr>
       <button class="btn ghost" data-action="logout">${store.mode === "demo" ? "Trocar de pessoa" : "Sair"}</button>
     </section>
   </div>`;
@@ -1091,6 +1232,9 @@ document.addEventListener("click", async (ev) => {
     case "toggle-desc": ui.descOpen = !ui.descOpen; return render();
     case "shelf": ui.shelf = el.dataset.k; return render();
     case "rank-cat": ui.rankCat = el.dataset.k; return render();
+    case "lib-all": ui.libAll = !ui.libAll; return render();
+    case "import-steam": return importSteam(el);
+    case "add-steam": return addFromSteam(+el.dataset.appid, el.dataset.name, el);
     case "list-tab": ui.listTab = el.dataset.k; return render();
     case "toggle-fav": {
       const on = !el.classList.contains("on");

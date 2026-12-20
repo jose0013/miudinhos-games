@@ -68,6 +68,7 @@ export async function gameDetails(id) {
     background_url: d.background_image || "",
     // capa em pé: usa a arte da biblioteca da Steam quando o jogo está lá
     cover_url: steam ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${steam[1]}/library_600x900.jpg` : "",
+    steam_appid: steam ? +steam[1] : null,
     screenshots: [...new Set([d.background_image_additional, ...(shots.results || []).map((s) => s.image)])].filter(Boolean).slice(0, 8),
     stores: storeList.slice(0, 6),
   };
