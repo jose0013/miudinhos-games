@@ -3,9 +3,9 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261221h";
-import { createStore } from "./store.js?v=20261221h";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261221h";
+import { CONFIG } from "./config.js?v=20261221i";
+import { createStore } from "./store.js?v=20261221i";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261221i";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -429,41 +429,7 @@ function shownTitles(m) {
 }
 const titleTag = (t) => `<a href="#/desafios" data-action="ch-tab" data-k="titulos" class="tag ${t.crown ? "crown" : "earned r-" + t.rarity}" data-tip="${esc(t.desc)}">${t.crown ? "👑" : t.icon} ${esc(t.label)}</a>`;
 
-/* ---------- desafio do mês (muda sozinho todo mês) ---------- */
-function monthData(ym) {
-  const inM = (d) => String(d || "").startsWith(ym);
-  return {
-    zer: S.entries.filter((e) => e.status === "zerado" && inM(zDate(e))),
-    rated: S.entries.filter((e) => isRated(e) && inM(e.updated_at)),
-    started: S.entries.filter((e) => inM(e.started_on)),
-    plats: S.entries.filter((e) => isPlat(e) && inM(e.platinum_on)),
-    comments: [...S.comments, ...S.entry_comments].filter((c) => inM(c.created_at)),
-  };
-}
-const MONTHLY = [
-  ["🏁", "Maratona de janeiro", "Zerem juntos {t} jogos este mês.", (N) => 2 * N, (d) => d.zer],
-  ["🎨", "Mês do Indie", "Cada um avalia um jogo Indie este mês.", (N) => N, (d) => uniqBy(d.rated.filter((e) => genresOf(gameById(e.game_id)).includes("Indie")), (e) => e.user_id), true],
-  ["✍️", "Críticos do mês", "Escrevam juntos {t} reviews este mês.", () => 5, (d) => d.rated.filter((e) => (e.review || "").trim())],
-  ["🧭", "Volta ao mundo", "Avaliem jogos de {t} gêneros diferentes juntos.", () => 5, (d) => uniqBy(d.rated.flatMap((e) => genresOf(gameById(e.game_id)).map((g) => ({ ...e, g }))), (x) => x.g)],
-  ["🕹️", "Viagem no tempo", "Avaliem juntos {t} jogos lançados antes de 2010.", () => 2, (d) => d.rated.filter((e) => relY(e) && relY(e) < 2010)],
-  ["🛒", "Realizando sonhos", "Zerem {t} jogos que estavam na lista de desejos de alguém.", () => 2, (d) => d.zer.filter((e) => S.entries.some((o) => o.game_id === e.game_id && WISH.includes(o.status)))],
-  ["💯", "Clube do 9", "Deem juntos {t} notas 9 ou mais.", () => 3, (d) => d.rated.filter((e) => +e.rating >= 9)],
-  ["🚀", "Fila andando", "Cada um começa um jogo novo este mês.", (N) => N, (d) => uniqBy(d.started, (e) => e.user_id), true],
-  ["🤝", "Sintonia", "Avaliem {t} jogos em comum (2 pessoas ou mais no mesmo jogo).", () => 2, (d) => { const by = {}; d.rated.forEach((e) => (by[e.game_id] ||= []).push(e)); return Object.values(by).filter((l) => uniqBy(l, (x) => x.user_id).length >= 2).map((l) => l[0]); }],
-  ["🏆", "Caçada de troféus", "Platinem juntos {t} jogo este mês.", () => 1, (d) => d.plats],
-  ["💬", "Papo reto", "Façam juntos {t} comentários este mês.", () => 20, (d) => d.comments],
-  ["🎄", "Fechando o ano", "Zerem juntos {t} jogos este mês.", (N) => 3 * N, (d) => d.zer],
-];
-function monthlyNow(date = new Date()) {
-  const ym = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-  const [ic, title, desc, tf, f, perPerson] = MONTHLY[date.getMonth()];
-  const N = Math.max(1, S.members.length), items = f(monthData(ym)), t = tf(N);
-  const contrib = S.members.map((m) => ({ m, n: items.filter((x) => x.user_id === m.id).length })).filter((x) => x.n);
-  const daysLeft = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate() - date.getDate();
-  return { ym, icon: ic, title, desc: desc.replace("{t}", t), cur: Math.min(items.length, t), target: t, done: items.length >= t, contrib, daysLeft, perPerson };
-}
-
-/* ---------- acontecimentos no feed (conquista, coroa, desafio do mês, bingo) ---------- */
+/* ---------- acontecimentos no feed (conquista, coroa, meta) ---------- */
 let evBusy = false;
 async function syncEvents() {
   if (evBusy || !S.me || !S.hasEvents) return;
@@ -478,20 +444,17 @@ async function syncEvents() {
       else if (last.user_id !== me) rows.push({ kind: "crown", key: `${w.title}:${Date.now()}`, data: { title: w.title, icon: w.icon, from: last.user_id } });
     });
     (S.goals || []).filter((g) => (g.scope === "grupo" ? isIn(g) : g.created_by === me) && goalProgress(g).done && !S.events.some((e) => e.kind === "goal" && e.key === g.id)).forEach((g) => rows.push({ kind: "goal", key: g.id, data: { title: g.title, scope: g.scope, backfill: first } }));
-    const mo = monthlyNow();
-    if (mo.done && !S.events.some((e) => e.kind === "monthly" && e.key === mo.ym)) rows.push({ kind: "monthly", key: mo.ym, data: { title: mo.title, icon: mo.icon } });
     if (rows.length) { await store.addEvents(rows); await refresh(); store.ping?.(); }
   } catch (e) { console.warn("Eventos:", e.message); }
   evBusy = false;
 }
-const eventItems = () => (S.events || []).filter((e) => e.kind !== "bingo" && !e.data?.backfill && whoOk(e)).map((e) => ({ t: e.created_at, ev: e }));
+const eventItems = () => (S.events || []).filter((e) => e.kind !== "bingo" && e.kind !== "monthly" && !e.data?.backfill && whoOk(e)).map((e) => ({ t: e.created_at, ev: e }));
 function eventPost(ev) {
   const m = member(ev.user_id), d = ev.data || {};
   let txt = "", icon0 = d.icon || "🏅", sub = "";
   if (ev.kind === "achievement") { const a = ACH.find((x) => x[0] === ev.key); txt = `desbloqueou a conquista <b>${esc(d.name || a?.[2] || "")}</b>`; sub = `<span class="rar r-${d.rarity}">${RARITY[d.rarity]?.[0] || ""}</span> ${esc(a?.[3] || "")}`; }
   else if (ev.kind === "crown") { txt = `tomou a coroa de <b>${esc(d.title)}</b>${d.from ? ` de ${esc(member(d.from).name)}` : ""} 👑`; sub = esc(CROWN_INFO[d.title] ? `Coroa de ${CROWN_INFO[d.title]}.` : ""); icon0 = "👑"; }
   else if (ev.kind === "goal") { txt = d.scope === "grupo" ? `comemorou: o grupo cumpriu a meta <b>${esc(d.title)}</b> 🎯` : `cumpriu a meta <b>${esc(d.title)}</b> 🎯`; icon0 = "🎯"; }
-  else if (ev.kind === "monthly") { txt = `viu o grupo completar o desafio do mês: <b>${esc(d.title)}</b> 🎉`; }
   return `<article class="post mini ev"><header class="post-h"><span class="ev-ico">${icon0}</span><p>${memberLink(m)} ${txt}<small>${ago(ev.created_at)}</small>${sub ? `<span class="ev-sub">${sub}</span>` : ""}</p>${avatar(m, "sm")}</header></article>`;
 }
 
@@ -514,7 +477,7 @@ function achBoard(uid) {
 const personPick = (key) => `<div class="chips">${S.members.map((m) => `<button class="chip ${(ui[key] || S.me.id) === m.id ? "on" : ""}" data-action="pick" data-k="${key}" data-id="${m.id}">${avatar(m, "xs")}${esc(m.id === S.me.id ? "Eu" : m.name)}</button>`).join("")}</div>`;
 const CH_TABS = [["conquistas", "🏅", "Conquistas"], ["titulos", "👑", "Títulos e coroas"]];
 function viewChallenges() {
-  const y = String(new Date().getFullYear()), mo = monthlyNow(), tab = CH_TABS.some(([k]) => k === ui.chTab) ? ui.chTab : "conquistas";
+  const tab = CH_TABS.some(([k]) => k === ui.chTab) ? ui.chTab : "conquistas";
   const who = S.members.find((m) => m.id === ui.chWho) || S.me;
   let body = "";
   if (tab === "conquistas") {
@@ -524,10 +487,7 @@ function viewChallenges() {
     body = `${card("Coroas do grupo", `<p class="muted small">Cada coroa fica com quem lidera a categoria agora, usando só jogos avaliados. Se alguém passar, a coroa muda de dono e aparece no feed.</p><div class="crowns2">${Object.keys(CROWN_INFO).map((t) => { const w = sw.find((x) => x.title === t); return `<div class="crown-v"><div class="cv-top"><span class="crown-i">${w?.icon || "👑"}</span><div><b>${t}</b><small>${CROWN_INFO[t][0].toUpperCase() + CROWN_INFO[t].slice(1)}.</small></div></div>${w ? `<a href="#/membro/${w.m.id}" class="cv-own">${avatar(w.m, "sm")}<span><small>👑 Com a coroa</small><b>${esc(w.m.name)}</b></span><em>${w.desc}</em></a>` : `<div class="cv-own none">Ninguém ainda: a coroa está livre</div>`}</div>`; }).join("")}</div>`, { ico: "trophy", cls: "gold-card" })}
       ${card("Títulos conquistáveis", `<p class="muted small">Toda conquista Épica ou Lendária dá um título permanente. Escolha em <a href="#/perfil" class="linkbtn">Editar perfil</a> qual aparece em destaque embaixo do seu nome.</p><div class="crowns2">${ACH.filter((a) => a[4] === "epica" || a[4] === "lendaria").map(([id, ic, name, desc, r]) => { const hs = S.members.filter((m) => achOfM(m.id).find((a) => a.id === id)?.ok); return `<div class="crown-v"><div class="cv-top"><span class="crown-i r-${r}">${ic}</span><div><b>${esc(name)}</b><small>${esc(desc)}</small></div><span class="rar r-${r}">${RARITY[r][0]}</span></div><div class="cv-own ${hs.length ? "" : "none"}">${hs.length ? `<span class="av-row">${hs.map((m) => avatar(m, "xs")).join("")}</span><em>${hs.map((m) => esc(m.name)).join(", ")}</em>` : "Ninguém conquistou ainda"}</div></div>`; }).join("")}</div>`, { ico: "star" })}`;
   }
-  return `${pageHead("grupo", "Desafios", "Desafio do mês, conquistas e títulos.")}
-    <section class="month-ch ${mo.done ? "done" : ""}"><span class="mc-i">${mo.icon}</span><div class="mc-t"><span class="rt-kicker">Desafio de ${MONTHS_FULL[new Date().getMonth()]}${mo.done ? " · completo! 🎉" : ` · faltam ${mo.daysLeft} ${mo.daysLeft === 1 ? "dia" : "dias"}`}</span><h2>${esc(mo.title)}</h2><p>${esc(mo.desc)}</p>
-      <div class="mc-bar"><span class="meter lg"><i style="width:${(mo.cur / mo.target) * 100}%"></i></span><b>${mo.cur}/${mo.target}</b></div>
-      ${mo.contrib.length ? `<div class="av-row">${mo.contrib.map((x) => `<span class="avs">${avatar(x.m, "xs")}<b>${x.n}</b></span>`).join("")}</div>` : `<small class="muted">Ninguém contribuiu ainda. Bora!</small>`}</div></section>
+  return `${pageHead("grupo", "Conquistas", "Conquistas de cada um, títulos e as coroas do grupo.")}
     <div class="segtabs two">${CH_TABS.map(([k, ic, l]) => { const sub = k === "conquistas" ? `${achOfM(S.me.id).filter((a) => a.ok).length} de ${ACH.length} desbloqueadas` : `${titlesOf(S.me.id).length} ${titlesOf(S.me.id).length === 1 ? "título seu" : "títulos seus"}`; return `<button class="seg ${tab === k ? "on" : ""}" data-action="ch-tab" data-k="${k}"><span class="seg-i">${ic}</span><span class="seg-t"><b>${l}</b><small>${sub}</small></span></button>`; }).join("")}</div>
     ${body}`;
 }
@@ -727,7 +687,7 @@ function renderJoin(suggestedName) {
 
 /* ============================ menu e topo ============================ */
 const NAV_EU = [["me", "Meu perfil", "user"], ["", "Meu painel", "home"], ["meus", "Meus jogos", "pad"], ["eu/stats", "Minhas estatísticas", "chart"], ["metas", "Minhas metas", "target"], ["eu/retro", "Minha retrospectiva", "spark"]];
-const NAV_GRUPO = [["grupo", "Painel do grupo", "users"], ["feed", "Feed", "feed"], ["jogos", "Jogos do grupo", "grid"], ["rankings", "Rankings", "trophy"], ["stats", "Estatísticas do grupo", "chart"], ["desejos", "Quero comprar", "cart"], ["listas", "Listas", "list"], ["metas/grupo", "Metas do grupo", "target"], ["desafios", "Desafios", "target"], ["retro", "Retrospectiva do grupo", "spark"]];
+const NAV_GRUPO = [["grupo", "Painel do grupo", "users"], ["feed", "Feed", "feed"], ["jogos", "Jogos do grupo", "grid"], ["rankings", "Rankings", "trophy"], ["stats", "Estatísticas do grupo", "chart"], ["desejos", "Quero comprar", "cart"], ["listas", "Listas", "list"], ["metas/grupo", "Metas do grupo", "target"], ["desafios", "Conquistas e coroas", "spark"], ["retro", "Retrospectiva do grupo", "spark"]];
 const MOBILE_NAV = [["", "Eu", "home"], ["grupo", "Grupo", "users"], ["feed", "Feed", "feed"], ["amigos", "Amigos", "user"], ["mais", "Mais", "menu"]];
 const navLink = ([h, l, i], cls) => `<a href="#/${h}" data-nav="${h}" class="nav-a ${cls}">${icon(i)}<span>${l}</span></a>`;
 
@@ -825,7 +785,7 @@ function viewMyDash() {
   const toRate = es.filter((e) => !isRated(e) && (e.status === "zerado" || +e.hours >= 5)).sort((a, b) => (+b.hours || 0) - (+a.hours || 0)).slice(0, 6).map((e) => gameById(e.game_id)).filter(Boolean);
   const recent = es.filter((e) => isRated(e) || e.status || (e.review || "").trim()).sort(byDate("updated_at")).slice(0, 5);
   const goalsA = (S.goals || []).filter((g) => goalStatus(g) === "ativa" && ((g.scope === "pessoal" && g.created_by === me.id) || (g.scope === "grupo" && isIn(g)))).slice(0, 4);
-  const inv = myInvites(), mo = monthlyNow(), nxt = achOfM(me.id).filter((a) => !a.ok && !a.secret && a.target > 1).sort((a, b) => b.cur / b.target - a.cur / a.target)[0];
+  const inv = myInvites(), nxt = achOfM(me.id).filter((a) => !a.ok && !a.secret && a.target > 1).sort((a, b) => b.cur / b.target - a.cur / a.target).slice(0, 3);
   return `
     <section class="hero" style="${bgVar(artUrl(playing[0]?.[1]) || memberBanner(me))}">
       <div class="hero-t">${scopeChip("eu")}<h1>Bem-vindo de volta, <em>${esc(me.name)}</em></h1><p>${playing.length ? `Você está jogando ${playing.slice(0, 2).map(([, g]) => esc(g.title)).join(" e ")}.` : "Aqui ficam só os seus jogos, números e metas."}</p></div>
@@ -841,7 +801,7 @@ function viewMyDash() {
     <div class="grid g-2 auto">
       ${toRate.length ? card("Falta avaliar", `<p class="muted small">Jogos que você zerou ou jogou bastante e ainda não deu nota. Só jogos avaliados entram nos dados do grupo.</p><div class="cgrid sm">${toRate.map((g) => `<article class="ccard">${cover(g)}<button class="btn sm" data-action="rate" data-id="${g.id}">${icon("star")} Avaliar</button></article>`).join("")}</div>`, { ico: "star" }) : ""}
       ${almostThere() ? card("Quase lá: rumo à platina", `<div class="rows">${almostThere()}</div>`, { ico: "trophy", cls: "gold-card" }) : ""}
-      ${card("Desafios", `<a href="#/desafios" class="dmini"><span>${mo.icon}</span><div><b>${esc(mo.title)}</b><small>${esc(mo.desc)}</small><span class="meter"><i style="width:${(mo.cur / mo.target) * 100}%"></i></span></div><em>${mo.cur}/${mo.target}</em></a>${nxt ? `<a href="#/desafios" data-action="ch-tab" data-k="conquistas" class="dmini"><span>${nxt.icon}</span><div><b>Próxima conquista: ${esc(nxt.name)}</b><small>${esc(nxt.desc)}</small><span class="meter"><i style="width:${Math.min(1, nxt.cur / nxt.target) * 100}%"></i></span></div><em>${Math.min(nxt.cur, nxt.target)}/${nxt.target}</em></a>` : ""}</a>`, { ico: "target", link: "#/desafios", linkText: "Desafios" })}
+      ${nxt.length ? card("Próximas conquistas", nxt.map((x) => `<a href="#/desafios" data-action="ch-tab" data-k="conquistas" class="dmini"><span>${x.icon}</span><div><b>${esc(x.name)}</b><small>${esc(x.desc)}</small><span class="meter"><i style="width:${Math.min(1, x.cur / x.target) * 100}%"></i></span></div><em>${Math.min(x.cur, x.target)}/${x.target}</em></a>`).join(""), { ico: "spark", link: "#/desafios", linkText: "Conquistas" }) : ""}
       ${card("Minha atividade recente", recent.length ? `<div class="rows">${recent.map((e) => { const g = gameById(e.game_id); return g ? `<a href="#/jogo/${g.id}" class="row">${cover(g, "c-xs", { link: false })}<span class="row-t"><b>${esc(g.title)}</b><small>${verb(e)} · ${ago(e.updated_at)}</small></span>${isRated(e) ? score(+e.rating) : pill(e.status)}</a>` : ""; }).join("")}</div>` : empty("Nada ainda."), { ico: "feed" })}
     </div>`;
 }
@@ -973,7 +933,7 @@ function viewGroupDash() {
   const per = S.members.map((m) => ({ m, v: ratedBy(m.id).length })).filter((r) => r.v).sort((a, b) => b.v - a.v);
   const recent = rs.slice().sort(byDate("updated_at")).slice(0, 4);
   const heroG = top[0], w = groupWho();
-  const mo = monthlyNow(), gGoals = (S.goals || []).filter((q) => q.scope === "grupo" && goalStatus(q) === "ativa").sort((a, b) => String(a.end_on).localeCompare(String(b.end_on)));
+  const crownsNow = specialWinners(), gGoals = (S.goals || []).filter((q) => q.scope === "grupo" && goalStatus(q) === "ativa").sort((a, b) => String(a.end_on).localeCompare(String(b.end_on)));
   const playingNow = S.entries.filter((e) => e.status === "jogando" && (!w || e.user_id === w)).sort(byDate("updated_at")).slice(0, 6);
   return `
     <section class="hero" style="${bgVar(artUrl(heroG))}">
@@ -984,7 +944,7 @@ function viewGroupDash() {
     ${ratedNote()}
     <div class="grid g-3">
       ${card(lbl("Top 5 do grupo", "Meu top 5", (n) => `Top 5 de ${n}`), top.length ? `<div class="rows">${top.map((g, i) => rankRow(g, i)).join("")}</div>` : empty("Ninguém avaliou um jogo ainda."), { ico: "trophy", link: "#/rankings", linkText: "Rankings" })}
-      ${card("Desafio do mês", `<a href="#/desafios" class="mc-mini"><span class="mc-i">${mo.icon}</span><b>${esc(mo.title)}</b><small>${esc(mo.desc)}</small><span class="meter lg"><i style="width:${(mo.cur / mo.target) * 100}%"></i></span><em>${mo.cur}/${mo.target}${mo.done ? " · completo! 🎉" : ` · faltam ${mo.daysLeft} dias`}</em>${mo.contrib.length ? `<span class="av-row">${mo.contrib.map((x) => `<span class="avs">${avatar(x.m, "xs")}<b>${x.n}</b></span>`).join("")}</span>` : ""}</a>`, { ico: "target", link: "#/desafios", linkText: "Desafios" })}
+      ${card("Coroas do grupo", crownsNow.length ? `<div class="rows">${crownsNow.map((c) => `<a href="#/membro/${c.m.id}" class="row">${avatar(c.m, "sm")}<span class="row-t"><b>${c.icon} ${esc(c.title)}</b><small>${esc(c.m.name)} · ${esc(c.desc)}</small></span></a>`).join("")}</div>` : empty("Ninguém lidera nenhuma categoria ainda."), { ico: "trophy", link: "#/desafios", linkText: "Ver todas", extra: "" })}
       ${card("Avaliações recentes", recent.length ? `<div class="rows">${recent.map((e) => { const g = gameById(e.game_id), m = member(e.user_id), rv = (e.review || "").trim(); return g ? `<a href="#/jogo/${g.id}" class="row al-top">${cover(g, "c-xs", { link: false })}<span class="row-t"><b>${esc(g.title)}</b><small>${esc(m.name)} · ${ago(e.updated_at)}</small>${rv ? reviewHtml(e, 110, "q") : ""}</span>${score(+e.rating)}</a>` : ""; }).join("")}</div>` : empty("Nenhuma avaliação ainda."), { ico: "chat", link: "#/feed", linkText: "Feed" })}
     </div>
     ${w ? "" : card("Metas do grupo", gGoals.length ? `<div class="goals2">${gGoals.slice(0, 4).map((q) => goalCard(q, true)).join("")}</div>` : empty("Nenhuma meta do grupo ativa. Que tal desafiar a galera?", `<button class="btn primary" data-action="goal-new" data-scope="grupo">${icon("plus")} Criar meta do grupo</button>`), { ico: "users", link: "#/metas/grupo", linkText: "Todas", extra: `<button class="btn sm" data-action="goal-new" data-scope="grupo">${icon("plus")} Nova</button>` })}
