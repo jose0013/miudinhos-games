@@ -1,0 +1,184 @@
+// Camada de dados: "demo" (salva no navegador) ou "supabase" (online, compartilhado).
+import { CONFIG } from "./config.js";
+
+const uid = () =>
+  globalThis.crypto?.randomUUID?.() ??
+  "id-" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+const now = () => new Date().toISOString();
+
+export async function createStore() {
+  if (CONFIG.supabaseUrl && CONFIG.supabaseAnonKey) return createSupabaseStore();
+  return createLocalStore();
+}
+
+/* ---------------- Modo demonstração ---------------- */
+
+function seed() {
+  const ago = (d) => new Date(Date.now() - d * 864e5).toISOString();
+  const members = [
+    { id: "m1", name: "Lucas", emoji: "🐉", color: "#8b5cf6" },
+    { id: "m2", name: "Bia", emoji: "🦊", color: "#06b6d4" },
+    { id: "m3", name: "Rafa", emoji: "👾", color: "#f43f5e" },
+    { id: "m4", name: "Duda", emoji: "🍄", color: "#f59e0b" },
+  ];
+  const G = (id, title, platform, genre, by, d) => ({ id, title, platform, genre, cover_url: "", created_by: by, created_at: ago(d) });
+  const games = [
+    G("g1", "Hades", "PC", "Roguelike", "m1", 40),
+    G("g2", "Stardew Valley", "Switch", "Simulação", "m2", 38),
+    G("g3", "Elden Ring", "PlayStation 5", "RPG", "m3", 35),
+    G("g4", "It Takes Two", "PC", "Cooperativo", "m4", 30),
+    G("g5", "Hollow Knight", "Switch", "Metroidvania", "m2", 25),
+    G("g6", "Baldur's Gate 3", "PC", "RPG", "m1", 20),
+    G("g7", "Celeste", "PC", "Plataforma", "m3", 12),
+    G("g8", "Minecraft", "PC", "Sandbox", "m4", 8),
+    G("g9", "Lethal Company", "PC", "Cooperativo", "m3", 3),
+  ];
+  const E = (game_id, user_id, rating, status, hours, review, d) => ({ game_id, user_id, rating, status, hours, review, updated_at: ago(d) });
+  const entries = [
+    E("g1", "m1", 9.5, "zerado", 60, "Melhor roguelike que já joguei. A trilha sonora é absurda.", 30),
+    E("g1", "m2", 8, "zerado", 35, "", 28),
+    E("g1", "m3", 9, "jogando", 22, "", 5),
+    E("g2", "m2", 10, "jogando", 180, "Vício. Não consigo parar de plantar couve-flor.", 2),
+    E("g2", "m4", 7.5, "largado", 15, "Bonitinho mas cansei.", 20),
+    E("g2", "m1", 6, "largado", 8, "", 33),
+    E("g3", "m3", 10, "zerado", 140, "Sofri, chorei, zerei. 10.", 15),
+    E("g3", "m1", 8.5, "jogando", 45, "", 4),
+    E("g3", "m4", 4, "largado", 6, "Muito difícil pra mim, desculpa galera.", 31),
+    E("g4", "m4", 9, "zerado", 14, "Joguei com a Bia, perfeito pra dupla.", 26),
+    E("g4", "m2", 9.5, "zerado", 14, "", 26),
+    E("g5", "m2", 9, "zerado", 50, "", 18),
+    E("g5", "m3", 8, "jogando", 20, "", 6),
+    E("g5", "m1", null, "quero", null, "", 10),
+    E("g6", "m1", 10, "jogando", 90, "Cada escolha importa. Jogo do ano fácil.", 1),
+    E("g6", "m3", null, "quero", null, "", 9),
+    E("g6", "m4", null, "quero", null, "", 7),
+    E("g7", "m3", 8.5, "zerado", 12, "", 11),
+    E("g7", "m4", null, "quero", null, "", 10),
+    E("g8", "m4", 8, "jogando", 300, "", 3),
+    E("g8", "m1", 7, "zerado", 120, "", 22),
+    E("g8", "m2", 7, "jogando", 60, "", 4),
+    E("g9", "m1", null, "quero", null, "", 2),
+    E("g9", "m2", null, "quero", null, "", 2),
+    E("g9", "m3", null, "quero", null, "", 3),
+    E("g9", "m4", null, "quero", null, "", 1),
+  ];
+  const comments = [
+    { id: "c1", game_id: "g3", user_id: "m4", body: "Rafa, você precisa me ajudar no Margit.", created_at: ago(14) },
+    { id: "c2", game_id: "g3", user_id: "m3", body: "Bora sábado! Invoca eu.", created_at: ago(14) },
+    { id: "c3", game_id: "g2", user_id: "m1", body: "Bia, 180 horas?? 😳", created_at: ago(2) },
+    { id: "c4", game_id: "g9", user_id: "m2", body: "Todo mundo quer, vamos jogar sexta?", created_at: ago(1) },
+  ];
+  return { members, games, entries, comments };
+}
+
+function createLocalStore() {
+  const KEY = "clube-dados-v1";
+  const ME = "clube-me";
+  let db;
+  try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; }
+  if (!db) db = seed();
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {} };
+  let memMe = null; // se o navegador bloquear o localStorage, guarda só na memória
+  const getMe = () => { try { return localStorage.getItem(ME) ?? memMe; } catch { return memMe; } };
+  const setMe = (v) => { memMe = v; try { v ? localStorage.setItem(ME, v) : localStorage.removeItem(ME); } catch {} };
+  save();
+
+  return {
+    mode: "demo",
+    async currentUser() { return db.members.find((m) => m.id === getMe()) || null; },
+    async loginOptions() { return db.members; },
+    async signInAs(id) { setMe(id); },
+    async signOut() { setMe(null); },
+    async loadAll() { return structuredClone(db); },
+    async addGame(g) {
+      const game = { id: uid(), cover_url: "", ...g, created_by: getMe(), created_at: now() };
+      db.games.push(game); save(); return game;
+    },
+    async updateGame(id, patch) { Object.assign(db.games.find((g) => g.id === id), patch); save(); },
+    async deleteGame(id) {
+      db.games = db.games.filter((g) => g.id !== id);
+      db.entries = db.entries.filter((e) => e.game_id !== id);
+      db.comments = db.comments.filter((c) => c.game_id !== id);
+      save();
+    },
+    async saveEntry(game_id, patch) {
+      const me = getMe();
+      db.entries = db.entries.filter((e) => !(e.game_id === game_id && e.user_id === me));
+      if (!isEmptyEntry(patch)) db.entries.push({ game_id, user_id: me, ...patch, updated_at: now() });
+      save();
+    },
+    async addComment(game_id, body) {
+      db.comments.push({ id: uid(), game_id, user_id: getMe(), body, created_at: now() }); save();
+    },
+    async deleteComment(id) { db.comments = db.comments.filter((c) => c.id !== id); save(); },
+    async updateMe(patch) { Object.assign(db.members.find((m) => m.id === getMe()), patch); save(); },
+    async resetDemo() { db = seed(); save(); },
+  };
+}
+
+export function isEmptyEntry(p) {
+  return p.rating == null && !p.status && p.hours == null && !(p.review || "").trim();
+}
+
+/* ---------------- Supabase (online) ---------------- */
+
+async function createSupabaseStore() {
+  const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
+  const sb = createClient(CONFIG.supabaseUrl, CONFIG.supabaseAnonKey);
+  let meId = null;
+  const ok = ({ data, error }) => { if (error) throw error; return data; };
+
+  return {
+    mode: "supabase",
+    async currentUser() {
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) return null;
+      const user = session.user;
+      const m = ok(await sb.from("members").select("*").eq("id", user.id).maybeSingle());
+      if (!m) {
+        const meta = user.user_metadata || {};
+        return { needsCode: true, suggestedName: (meta.full_name || meta.name || user.email || "").split(/[\s@]/)[0] };
+      }
+      meId = m.id;
+      return m;
+    },
+    async joinGroup(code, name) { return ok(await sb.rpc("join_group", { code, display_name: name })); },
+    async signInGoogle() {
+      ok(await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } }));
+    },
+    async sendMagicLink(email) {
+      ok(await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } }));
+    },
+    async signOut() { await sb.auth.signOut(); },
+    async loadAll() {
+      const [members, games, entries, comments] = await Promise.all([
+        sb.from("members").select("id,name,emoji,color"),
+        sb.from("games").select("*"),
+        sb.from("entries").select("*"),
+        sb.from("comments").select("*"),
+      ]).then((rs) => rs.map(ok));
+      return { members, games, entries, comments };
+    },
+    async addGame(g) { return ok(await sb.from("games").insert({ ...g, created_by: meId }).select().single()); },
+    async updateGame(id, patch) { ok(await sb.from("games").update(patch).eq("id", id)); },
+    async deleteGame(id) { ok(await sb.from("games").delete().eq("id", id)); },
+    async saveEntry(game_id, patch) {
+      if (isEmptyEntry(patch)) {
+        ok(await sb.from("entries").delete().eq("game_id", game_id).eq("user_id", meId));
+      } else {
+        ok(await sb.from("entries").upsert({ game_id, user_id: meId, ...patch, updated_at: now() }));
+      }
+    },
+    async addComment(game_id, body) { ok(await sb.from("comments").insert({ game_id, user_id: meId, body })); },
+    async deleteComment(id) { ok(await sb.from("comments").delete().eq("id", id)); },
+    async updateMe(patch) { ok(await sb.from("members").update(patch).eq("id", meId)); },
+    onAuthChange(cb) {
+      let last;
+      sb.auth.onAuthStateChange((_ev, session) => {
+        const id = session?.user?.id ?? null;
+        if (last !== undefined && id !== last) cb();
+        last = id;
+      });
+    },
+  };
+}

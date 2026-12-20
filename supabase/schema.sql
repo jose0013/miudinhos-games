@@ -1,0 +1,139 @@
+-- Banco de dados do site do grupo.
+-- Cole TUDO isto no Supabase: menu "SQL Editor" → "New query" → "Run".
+--
+-- ⚠️ ANTES de rodar, troque o código de convite no final do arquivo
+--    (procure por TROQUE-ESTE-CODIGO). Troque só no Supabase: não salve
+--    o código verdadeiro neste arquivo, porque ele fica público no GitHub.
+
+-- 1) Configurações do grupo (o código de convite fica aqui, invisível pelo site)
+create table if not exists settings (
+  id int primary key default 1 check (id = 1),
+  invite_code text not null
+);
+
+-- 2) Perfis dos membros. Quem tem perfil aqui é do grupo.
+create table if not exists members (
+  id uuid primary key references auth.users on delete cascade,
+  name text not null check (length(name) between 1 and 30),
+  emoji text not null default '🎮',
+  color text not null default '#8b5cf6',
+  created_at timestamptz not null default now()
+);
+
+-- 3) Jogos
+create table if not exists games (
+  id uuid primary key default gen_random_uuid(),
+  title text not null check (length(title) between 1 and 100),
+  platform text,
+  genre text,
+  cover_url text,
+  created_by uuid references members(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+-- 4) Avaliação de cada pessoa em cada jogo (nota, status, horas, review)
+create table if not exists entries (
+  game_id uuid not null references games(id) on delete cascade,
+  user_id uuid not null references members(id) on delete cascade,
+  rating numeric(3,1) check (rating between 0 and 10),
+  status text check (status in ('jogando', 'zerado', 'largado', 'quero')),
+  hours numeric check (hours >= 0),
+  review text check (length(review) <= 2000),
+  updated_at timestamptz not null default now(),
+  primary key (game_id, user_id)
+);
+
+-- 5) Comentários
+create table if not exists comments (
+  id uuid primary key default gen_random_uuid(),
+  game_id uuid not null references games(id) on delete cascade,
+  user_id uuid not null references members(id) on delete cascade,
+  body text not null check (length(body) between 1 and 2000),
+  created_at timestamptz not null default now()
+);
+
+-- A pessoa logada é do grupo?
+create or replace function public.is_member() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from members where id = auth.uid());
+$$;
+
+-- Entrar no grupo com o código de convite (usado no primeiro acesso)
+create or replace function public.join_group(code text, display_name text) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare
+  colors text[] := array['#8b5cf6','#06b6d4','#f43f5e','#f59e0b','#22c55e','#ec4899','#3b82f6','#a3e635'];
+begin
+  if auth.uid() is null then
+    raise exception 'Faça login primeiro';
+  end if;
+  if exists (select 1 from members where id = auth.uid()) then
+    return true;
+  end if;
+  if not exists (select 1 from settings where lower(trim(invite_code)) = lower(trim(code))) then
+    perform pg_sleep(1); -- atrasa quem tenta adivinhar o código
+    return false;
+  end if;
+  insert into members (id, name, color)
+  values (
+    auth.uid(),
+    coalesce(nullif(left(trim(display_name), 30), ''), 'Jogador'),
+    colors[1 + floor(random() * array_length(colors, 1))::int]
+  );
+  return true;
+end;
+$$;
+
+revoke execute on function public.join_group(text, text) from anon;
+
+-- Permissões: só quem está logado usa as tabelas (as regras abaixo decidem o quê)
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on members, games, entries, comments to authenticated;
+grant execute on function public.is_member() to authenticated;
+grant execute on function public.join_group(text, text) to authenticated;
+
+-- Segurança: só membros leem; cada um só mexe no que é seu.
+alter table settings enable row level security;  -- sem regras: ninguém lê o código pelo site
+alter table members  enable row level security;
+alter table games    enable row level security;
+alter table entries  enable row level security;
+alter table comments enable row level security;
+
+drop policy if exists "membros leem membros" on members;
+create policy "membros leem membros" on members for select using (is_member());
+drop policy if exists "editar o próprio perfil" on members;
+create policy "editar o próprio perfil" on members for update using (id = auth.uid()) with check (id = auth.uid());
+drop policy if exists "sair do grupo" on members;
+create policy "sair do grupo" on members for delete using (id = auth.uid());
+
+drop policy if exists "membros leem jogos" on games;
+create policy "membros leem jogos" on games for select using (is_member());
+drop policy if exists "membros adicionam jogos" on games;
+create policy "membros adicionam jogos" on games for insert with check (is_member() and created_by = auth.uid());
+drop policy if exists "membros editam jogos" on games;
+create policy "membros editam jogos" on games for update using (is_member()) with check (is_member());
+drop policy if exists "quem criou exclui" on games;
+create policy "quem criou exclui" on games for delete using (is_member() and created_by = auth.uid());
+
+drop policy if exists "membros leem notas" on entries;
+create policy "membros leem notas" on entries for select using (is_member());
+drop policy if exists "dar a própria nota" on entries;
+create policy "dar a própria nota" on entries for insert with check (is_member() and user_id = auth.uid());
+drop policy if exists "editar a própria nota" on entries;
+create policy "editar a própria nota" on entries for update using (is_member() and user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists "apagar a própria nota" on entries;
+create policy "apagar a própria nota" on entries for delete using (is_member() and user_id = auth.uid());
+
+drop policy if exists "membros leem comentários" on comments;
+create policy "membros leem comentários" on comments for select using (is_member());
+drop policy if exists "comentar" on comments;
+create policy "comentar" on comments for insert with check (is_member() and user_id = auth.uid());
+drop policy if exists "apagar o próprio comentário" on comments;
+create policy "apagar o próprio comentário" on comments for delete using (is_member() and user_id = auth.uid());
+
+-- 6) O código de convite do grupo. TROQUE antes de rodar!
+insert into settings (id, invite_code) values (1, 'TROQUE-ESTE-CODIGO')
+on conflict (id) do update set invite_code = excluded.invite_code;
+
+-- Para trocar o código depois, rode só esta linha (com o código novo):
+-- update settings set invite_code = 'codigo-novo';
