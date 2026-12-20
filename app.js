@@ -3,9 +3,9 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261221a";
-import { createStore } from "./store.js?v=20261221a";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261221a";
+import { CONFIG } from "./config.js?v=20261221b";
+import { createStore } from "./store.js?v=20261221b";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261221b";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -68,7 +68,7 @@ const ui = {
   actMetric: "avaliados", achAll: false, tipsAll: false,
   rankYear: "", myRankYear: "", statsYear: "", chTab: "bingo", chWho: "",
   q: "", genre: "", platform: "", sort: "nota", libLimit: 48, feedTab: "", feedLimit: 20, openThreads: new Set(), reactPick: null,
-  rankTab: "jogos", rankCat: "rating", rankSel: null, rankMetric: "media", profTab: "zerado", gameTab: "galera", listTab: "desejados",
+  rankTab: "jogos", rankCat: "rating", rankSel: null, rankMetric: "media", profTab: "geral", gameTab: "galera", listTab: "desejados",
   year: String(new Date().getFullYear()), range: "12", cmpA: null, cmpB: null, addAs: "", draft: null, descOpen: false, libAll: false,
   drawPeople: null, drawMode: "algum", drawResult: null,
 };
@@ -1589,57 +1589,83 @@ function viewFriends() {
     }).join("")}</div>` : empty("Você ainda está sozinho por aqui. Mande o link e o código de convite para a galera.")}`;
 }
 
-const PROF_TABS = [["zerado", "Zerados"], ["plat", "Platinados"], ["jogando", "Jogando"], ["notas", "Avaliados"], ["reviews", "Reviews"], ["quero", "Quer jogar"], ["steam", "Steam"], ["conquistas", "Medalhas"]];
+const PROF_TABS = [["geral", "Visão geral"], ["jogos", "Jogos"], ["reviews", "Reviews"], ["plat", "Platinas"], ["conquistas", "Conquistas"], ["steam", "Steam"]];
+const PROF_ST = [["", "Todos"], ["jogando", "Jogando"], ["zerado", "Zerados"], ["pausado", "Pausados"], ["largado", "Abandonados"], ["avaliados", "Avaliados"], ["quero", "Lista de desejos"]];
+const PROF_SORT = [["recente", "Mais recentes"], ["nota", "Maior nota"], ["horas", "Mais horas"], ["nome", "Nome"]];
+const reviewItem = (e) => { const g = gameById(e.game_id); return g ? `<article class="review">${cover(g, "c-sm")}<div class="review-b"><a href="#/jogo/${g.id}" class="review-t">${esc(g.title)}</a><div class="review-s">${isRated(e) ? score(+e.rating) : ""}${catChips(e)}<small class="muted">${ago(e.updated_at)}</small></div>${reviewHtml(e)}</div></article>` : ""; };
 function viewMember(id) {
   const m = S.members.find((x) => x.id === id);
   if (!m) return empty("Membro não encontrado.", `<a class="btn" href="#/amigos">Ver amigos</a>`);
-  const isMe = m.id === S.me.id, es = entriesBy(m.id), rs = es.filter(isRated), ach = achOfM(m.id);
-  const aff = !isMe ? affinity(S.me.id, m.id) : null;
+  const isMe = m.id === S.me.id, es = entriesBy(m.id), rs = es.filter(isRated), ach = achOfM(m.id), pl = platOf(m.id), lv = levelOf(m.id);
+  const aff = !isMe ? affinity(S.me.id, m.id) : null, nm = esc(m.name);
   const platforms = (m.platforms || "").split(",").map((x) => x.trim()).filter(Boolean);
   const favs = es.filter((e) => e.favorite).sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0)).map((e) => gameById(e.game_id)).filter(Boolean);
-  const tab = PROF_TABS.some(([k]) => k === ui.profTab) ? ui.profTab : "zerado";
-  const count = { zerado: es.filter((e) => e.status === "zerado").length, jogando: es.filter((e) => e.status === "jogando").length, notas: rs.length, reviews: es.filter((e) => (e.review || "").trim()).length, quero: es.filter(wants).length, steam: libOf(m.id).length, conquistas: ach.filter((a) => a.ok).length, plat: platOf(m.id).length };
+  const revs = es.filter((e) => (e.review || "").trim()).sort(byDate("updated_at"));
+  const count = { jogos: es.filter((e) => !WISH.includes(e.status)).length, reviews: revs.length, plat: pl.length, conquistas: ach.filter((a) => a.ok).length, steam: libOf(m.id).length };
+  const tabs = PROF_TABS.filter(([k]) => (k !== "steam" || count.steam || isMe) && (k !== "plat" || count.plat));
+  const tab = tabs.some(([k]) => k === ui.profTab) ? ui.profTab : "geral";
+  const when = (e) => String(e.finished_on || e.updated_at || "");
   const games = (list, val) => (list.length ? `<div class="cgrid">${list.map((e) => { const g = gameById(e.game_id); return g ? coverCard(g, val(e, g)) : ""; }).join("")}</div>` : empty("Nada aqui ainda."));
+  const gameSub = (e) => [e.finished_on && e.status === "zerado" ? fmtDate(e.finished_on) : "", e.hours ? `${fmt(+e.hours)} h` : ""].filter(Boolean).join(" · ") || (WISH.includes(e.status) ? STATUS[e.status].label : isRated(e) ? STATUS[e.status]?.label || "" : "sem nota");
   let body;
-  if (tab === "plat") body = games(platOf(m.id), (e, g) => ({ plat: true, value: e.rating, sub: [e.platinum_on ? fmtDate(e.platinum_on) : "", e.platinum_difficulty ? `dificuldade ${e.platinum_difficulty}/5` : ""].filter(Boolean).join(" · ") || "platinado" }));
-  else if (tab === "notas") body = games(rs.slice().sort((a, b) => b.rating - a.rating), (e) => ({ value: +e.rating, sub: catChipsText(e) }));
-  else if (tab === "reviews") {
-    const l = es.filter((e) => (e.review || "").trim()).sort(byDate("updated_at"));
-    body = l.length ? `<div class="reviews">${l.map((e) => { const g = gameById(e.game_id); return g ? `<article class="review">${cover(g, "c-sm")}<div class="review-b"><a href="#/jogo/${g.id}" class="review-t">${esc(g.title)}</a><div class="review-s">${isRated(e) ? score(+e.rating) : ""}${catChips(e)}<small class="muted">${ago(e.updated_at)}</small></div>${reviewHtml(e)}</div></article>` : ""; }).join("")}</div>` : empty("Nenhuma review ainda.");
-  } else if (tab === "conquistas") body = achBoard(m.id);
+  if (tab === "jogos") {
+    const st = PROF_ST.some(([k]) => k === ui.profSt) ? ui.profSt : "", so = PROF_SORT.some(([k]) => k === ui.profSort) ? ui.profSort : "recente";
+    const nOf = (k) => (k === "" ? es.filter((e) => !WISH.includes(e.status)).length : k === "avaliados" ? rs.length : k === "quero" ? es.filter(wants).length : es.filter((e) => e.status === k).length);
+    let l = st === "" ? es.filter((e) => !WISH.includes(e.status)) : st === "avaliados" ? rs : st === "quero" ? es.filter(wants) : es.filter((e) => e.status === st);
+    const t = (e) => gameById(e.game_id)?.title || "";
+    l = l.slice().sort(so === "nota" ? (a, b) => (b.rating ?? -1) - (a.rating ?? -1) : so === "horas" ? (a, b) => (+b.hours || 0) - (+a.hours || 0) : so === "nome" ? (a, b) => t(a).localeCompare(t(b), "pt-BR") : (a, b) => when(b).localeCompare(when(a)));
+    body = `<div class="pfilter"><div class="chips">${PROF_ST.filter(([k]) => k === "" || nOf(k)).map(([k, lb]) => `<button class="chip ${st === k ? "on" : ""}" data-action="pick" data-k="profSt" data-id="${k}">${lb}<span class="tab-n">${nOf(k)}</span></button>`).join("")}</div>
+      <select class="sel-sm" data-change="profSort" aria-label="Ordenar">${PROF_SORT.map(([k, lb]) => `<option value="${k}" ${so === k ? "selected" : ""}>Ordenar: ${lb}</option>`).join("")}</select></div>
+      ${games(l, (e) => ({ value: e.rating, plat: isPlat(e), status: st === "" || st === "avaliados" || st === "quero" ? e.status : "", sub: gameSub(e) }))}`;
+  } else if (tab === "plat") body = games(pl, (e) => ({ plat: true, value: e.rating, sub: [e.platinum_on ? fmtDate(e.platinum_on) : "", e.platinum_difficulty ? `dificuldade ${e.platinum_difficulty}/5` : ""].filter(Boolean).join(" · ") || "platinado" }));
+  else if (tab === "reviews") body = revs.length ? `<div class="reviews">${revs.map(reviewItem).join("")}</div>` : empty(isMe ? "Escreva uma review ao avaliar um jogo." : "Nenhuma review ainda.");
+  else if (tab === "conquistas") body = achBoard(m.id);
   else if (tab === "steam") body = steamSection(m);
-  else if (tab === "quero") body = games(es.filter(wants).sort(byDate("updated_at")), (e) => ({ status: e.status }));
-  else body = games(es.filter((e) => e.status === tab).sort((a, b) => String(b.finished_on || b.updated_at).localeCompare(String(a.finished_on || a.updated_at))), (e) => ({ value: e.rating, plat: isPlat(e), sub: [e.finished_on && tab === "zerado" ? fmtDate(e.finished_on) : "", e.hours ? `${fmt(+e.hours)} h` : ""].filter(Boolean).join(" · ") || (isRated(e) ? "" : "sem nota") }));
-  const gh = genreHours(es.filter(isPlayed));
+  else {
+    const chosen = (Array.isArray(m.top_games) ? m.top_games : []).map(gameById).filter(Boolean).slice(0, 4);
+    const best = rs.slice().sort((a, b) => b.rating - a.rating).map((e) => gameById(e.game_id)).filter(Boolean).slice(0, 4);
+    const useBest = !chosen.length && !isMe && best.length, top = useBest ? best : chosen;
+    const recent = es.filter((e) => !WISH.includes(e.status)).sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || ""))).slice(0, 5);
+    const playing = es.filter((e) => e.status === "jogando").sort(byDate("updated_at"));
+    const gh = genreHours(es.filter(isPlayed));
+    const got = ach.filter((a) => a.ok).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+    const slot = (i) => (isMe ? `<a href="#/perfil" data-action="set-tab" data-k="top4" class="t4-slot" title="Escolher jogo">${icon("plus")}<small>${i + 1}º</small></a>` : `<span class="t4-slot"><small>${i + 1}º</small></span>`);
+    const main = `
+      ${top.length || isMe ? `<section class="psec"><header class="psec-h"><h2>${icon("trophy")} ${useBest ? `Notas mais altas de ${nm}` : isMe ? "Meu Top 4" : `Top 4 de ${nm}`}</h2>${isMe ? `<a href="#/perfil" data-action="set-tab" data-k="top4" class="card-link">Editar ${icon("chev")}</a>` : ""}</header>
+        <div class="top4-g">${[0, 1, 2, 3].filter((i) => top[i] || isMe).map((i) => (top[i] ? `<div class="top4-i">${cover(top[i], "", { inner: useBest ? `<span class="cv-score">★ ${fmt(+rs.find((e) => e.game_id === top[i].id).rating)}</span>` : `<span class="pd-n">${i + 1}</span>` })}<span class="cc-t">${esc(top[i].title)}</span></div>` : `<div class="top4-i">${slot(i)}<span class="cc-t muted">Escolher</span></div>`)).join("")}</div></section>` : ""}
+      <section class="psec"><header class="psec-h"><h2>${icon("clock")} Atividade recente</h2>${recent.length ? `<button class="card-link" data-action="prof-tab" data-k="jogos">Ver todos ${icon("chev")}</button>` : ""}</header>
+        ${recent.length ? `<div class="cgrid fixed5">${recent.map((e) => { const g = gameById(e.game_id); return g ? coverCard(g, { value: e.rating, plat: isPlat(e), status: e.status, sub: ago(e.updated_at) }) : ""; }).join("")}</div>` : empty(isMe ? "Avalie seu primeiro jogo para começar." : "Nada por aqui ainda.")}</section>
+      <section class="psec"><header class="psec-h"><h2>${icon("chat")} Reviews recentes</h2>${revs.length > 2 ? `<button class="card-link" data-action="prof-tab" data-k="reviews">Ver todas ${icon("chev")}</button>` : ""}</header>
+        ${revs.length ? `<div class="reviews">${revs.slice(0, 2).map(reviewItem).join("")}</div>` : empty(isMe ? "Suas reviews aparecem aqui." : "Nenhuma review ainda.")}</section>`;
+    const side = `
+      ${card("Jogando agora", playing.length ? `<div class="pplay">${playing.slice(0, 3).map((e) => { const g = gameById(e.game_id); return g ? `<a href="#/jogo/${g.id}" class="pp-r">${cover(g, "c-xs", { link: false })}<span><b>${esc(g.title)}</b><small>${e.hours ? `${fmt(+e.hours)} h` : "começou " + ago(e.updated_at)}</small></span></a>` : ""; }).join("")}</div>` : empty("Nenhum jogo no momento."), { ico: "pad", cls: "compact" })}
+      ${card("Conquistas", `<div class="pach-l">${levelBadge(m.id, true)}<div><span class="meter"><i style="width:${lv.pct}%"></i></span><small>${count.conquistas} de ${ach.length} desbloqueadas</small></div></div>${got.length ? `<div class="pach">${got.slice(0, 6).map((a) => `<span class="pach-i r-${a.rarity}" data-tip="${esc(a.name)} · ${esc(a.desc)}">${a.icon}</span>`).join("")}</div>` : ""}`, { ico: "spark", cls: "compact", extra: `<button class="card-link" data-action="prof-tab" data-k="conquistas">Ver ${icon("chev")}</button>` })}
+      ${card("Favoritos", favs.length ? `<div class="cgrid xs3">${favs.slice(0, 6).map((g) => cover(g)).join("")}</div>` : empty(isMe ? "Marque o coração ao avaliar um jogo." : "Nenhum favorito ainda."), { ico: "heart", cls: "compact" })}
+      ${card("Gêneros", gh.length ? donut(gh, fmtH(sum(gh.map(([, n]) => n))), "horas") : donut(genreCount(es.filter(isPlayed)), es.filter(isPlayed).length, "jogos"), { ico: "grid", cls: "compact" })}`;
+    body = `<div class="split"><div class="split-main">${main}</div><aside class="split-side">${side}</aside></div>`;
+  }
+  const stat = (v, l, cls = "", k = "") => `<${k ? `button data-action="prof-tab" data-k="${k}"` : "div"} class="pst ${cls}"><b>${v}</b><span>${l}</span></${k ? "button" : "div"}>`;
   return `
     <section class="pbanner" style="${bgVar(memberBanner(m))}"></section>
     <section class="phero">
       ${avatar(m, "xl")}
       <div class="phero-t">
         ${scopeChip(isMe ? "eu" : "amigos")}
-        <h1>${esc(m.name)} ${levelBadge(m.id, true)}</h1>
+        <h1>${nm} ${levelBadge(m.id, true)}</h1>
         ${(() => { const t = shownTitles(m); return t.featured ? `<a href="#/desafios" data-action="ch-tab" data-k="titulos" class="feat-title ${t.featured.crown ? "crown" : "r-" + t.featured.rarity}" data-tip="${esc(t.featured.desc)}">${t.featured.crown ? "👑" : t.featured.icon} ${esc(t.featured.label)}</a>` : ""; })()}
         <p class="muted small">${[m.created_at ? `membro desde ${new Date(m.created_at).toLocaleDateString("pt-BR", { month: "short", year: "numeric" })}` : "", aff ? `<b class="acc-t">${aff.pct}% de afinidade com você</b>` : ""].filter(Boolean).join(" · ")}</p>
         ${m.bio ? `<p class="bio">${esc(m.bio)}</p>` : ""}
         ${shownTitles(m).tags.length || platforms.length ? `<div class="tags">${shownTitles(m).tags.map(titleTag).join("")}${platforms.map((p) => `<span class="tag">${esc(p)}</span>`).join("")}</div>` : ""}
       </div>
-      <div class="phero-a">${isMe ? `<a href="#/perfil" class="btn">${icon("gear")} Editar perfil</a>` : `<a href="#/comparar/${m.id}" class="btn primary">Comparar comigo</a>`}<button class="btn" data-action="who" data-id="${m.id}" data-go="rankings">${icon("trophy")} ${isMe ? "Meu ranking" : `Ranking de ${esc(m.name)}`}</button></div>
+      <div class="phero-a">${isMe ? `<a href="#/perfil" class="btn">${icon("gear")} Editar perfil</a>` : `<a href="#/comparar/${m.id}" class="btn primary">Comparar comigo</a>`}<button class="btn" data-action="who" data-id="${m.id}" data-go="rankings">${icon("trophy")} ${isMe ? "Meu ranking" : `Ranking de ${nm}`}</button></div>
     </section>
-    ${tiles([["clock", fmtH(memberHours(m.id)), "horas jogadas"], ["flag", count.zerado, "zerados", "ok"], ...(count.plat ? [["trophy", count.plat, "platinados", "gold"]] : []), ["star", rs.length, "avaliados"], ["chart", fmt(avg(rs.map((e) => +e.rating))), "nota média", "gold"]])}
-    <div class="split">
-      <div class="split-main">
-        ${(() => { const top = (Array.isArray(m.top_games) ? m.top_games : []).map(gameById).filter(Boolean).slice(0, 4); return top.length ? `<section class="top4"><h2>${icon("trophy")} ${isMe ? "Meu Top 4" : `Top 4 de ${esc(m.name)}`}</h2><div class="top4-g">${top.map((g, i) => `<div class="top4-i">${cover(g, "", { inner: `<span class="pd-n">${i + 1}</span>` })}<span class="cc-t">${esc(g.title)}</span></div>`).join("")}</div></section>` : isMe ? `<a href="#/perfil" class="top4-empty">${icon("trophy")} Escolha seu Top 4 de jogos favoritos para aparecer aqui</a>` : ""; })()}
-        ${(() => { const pl = platOf(m.id); return pl.length ? `<section class="shelf"><h2>🏆 Estante de platinas <span class="tab-n">${pl.length}</span></h2><div class="shelf-g">${pl.slice(0, 8).map((e) => { const g = gameById(e.game_id); return g ? `<div class="shelf-i">${cover(g, "plat-cv")}<small>${e.platinum_on ? fmtDate(e.platinum_on) : "&nbsp;"}</small></div>` : ""; }).join("")}</div></section>` : ""; })()}
-        <div class="tabs">${PROF_TABS.filter(([k]) => (k !== "steam" || count.steam || isMe) && (k !== "plat" || count.plat)).map(([k, l]) => `<button class="tab ${tab === k ? "on" : ""}" data-action="prof-tab" data-k="${k}">${l}<span class="tab-n">${count[k]}</span></button>`).join("")}</div>
-        ${body}
-      </div>
-      <aside class="split-side">
-        ${card("Favoritos", favs.length ? `<div class="cgrid xs3">${favs.slice(0, 3).map((g) => cover(g)).join("")}</div>` : empty(isMe ? "Marque o coração ao avaliar um jogo." : "Nenhum favorito ainda."), { ico: "heart", cls: "compact" })}
-        ${card("Gêneros", gh.length ? donut(gh, fmtH(sum(gh.map(([, n]) => n))), "horas") : donut(genreCount(es.filter(isPlayed)), es.filter(isPlayed).length, "jogos"), { ico: "grid", cls: "compact" })}
-      </aside>
-    </div>`;
+    <div class="pbar">
+      <div class="pstats">${stat(fmtH(memberHours(m.id)), "horas")}${stat(es.filter((e) => e.status === "zerado").length, "zerados", "", "jogos")}${count.plat ? stat(count.plat, count.plat === 1 ? "platina" : "platinas", "gold", "plat") : ""}${stat(rs.length, "avaliados", "", "jogos")}${stat(rs.length ? fmt(avg(rs.map((e) => +e.rating))) : "–", "nota média", "gold")}${stat(count.conquistas, "conquistas", "", "conquistas")}</div>
+      <nav class="pnav">${tabs.map(([k, l]) => `<button class="pn ${tab === k ? "on" : ""}" data-action="prof-tab" data-k="${k}">${l}${k !== "geral" ? `<span class="tab-n">${count[k]}</span>` : ""}</button>`).join("")}</nav>
+    </div>
+    ${body}`;
 }
-const catChipsText = (e) => CATS.filter(([k]) => e[k] != null).map(([k, , sh]) => `${sh} ${fmtInt(e[k])}`).join(" · ");
+
 function steamSection(m) {
   const lib = libOf(m.id).slice().sort((a, b) => b.playtime - a.playtime), isMe = m.id === S.me.id;
   if (!lib.length) return empty(isMe ? "Importe sua biblioteca da Steam para ver seus jogos e horas aqui." : "Não importou a Steam.", isMe && store.mode === "supabase" ? `<a class="btn primary" href="#/perfil">${icon("steam")} Importar Steam</a>` : "");
