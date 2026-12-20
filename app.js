@@ -3,9 +3,9 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261220i";
-import { createStore } from "./store.js?v=20261220i";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261220i";
+import { CONFIG } from "./config.js?v=20261220j";
+import { createStore } from "./store.js?v=20261220j";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261220j";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -644,7 +644,7 @@ function viewMyDash() {
       <div class="hero-t">${scopeChip("eu")}<h1>Bem-vindo de volta, <em>${esc(me.name)}</em></h1><p>${playing.length ? `Você está jogando ${playing.slice(0, 2).map(([, g]) => esc(g.title)).join(" e ")}.` : "Aqui ficam só os seus jogos, números e metas."}</p></div>
     </section>
     ${!es.length ? empty("Seu painel está vazio. Traga seus jogos da Steam ou adicione um jogo.", steamCta()) : ""}
-    ${tiles([["clock", fmtH(memberHours(me.id)), "horas jogadas"], ["pad", new Set(played.map((e) => e.game_id)).size, "jogos que joguei"], ["trophy", es.filter((e) => e.status === "zerado").length, "jogos que zerei", "gold"], ["star", fmt(avg(rs.map((e) => +e.rating))), "minha nota média", "gold"], ["grid", fav ? esc(fav[0]) : "–", "meu gênero favorito"]])}
+    ${tiles([["clock", fmtH(memberHours(me.id)), "horas jogadas"], ["pad", new Set(played.map((e) => e.game_id)).size, "jogos que joguei"], ["trophy", es.filter((e) => e.status === "zerado").length, "jogos que zerei", "gold"], ...(es.some(isPlat) ? [["spark", es.filter(isPlat).length, es.filter(isPlat).length === 1 ? "jogo que platinei" : "jogos que platinei", "gold"]] : []), ["star", fmt(avg(rs.map((e) => +e.rating))), "minha nota média", "gold"], ["grid", fav ? esc(fav[0]) : "–", "meu gênero favorito"]])}
     <div class="grid g-3">
       ${card("Jogando agora", playing.length ? `<div class="rows">${playing.slice(0, 4).map(([e, g]) => `<a href="#/jogo/${g.id}" class="row">${cover(g, "c-sm", { link: false })}<span class="row-t"><b>${esc(g.title)}</b><small>${[e.hours ? `${fmt(+e.hours)} h` : "", e.started_on ? `desde ${fmtDate(e.started_on)}` : ""].filter(Boolean).join(" · ") || "jogando"}</small></span>${icon("chev")}</a>`).join("")}</div>` : empty("Marque um jogo como “Jogando” para ele aparecer aqui."), { ico: "pad", link: "#/meus/jogando" })}
       ${card("Minha atividade", lineChart(activitySeries(es, months), months.map((m) => monthLabel(m))), { ico: "chart", link: "#/eu/stats", linkText: "Estatísticas" })}
@@ -706,7 +706,7 @@ function viewMyStats() {
   const months = monthsBack(+ui.range || 12);
   const gh = genreHours(played);
   return `${pageHead("eu", "Minhas estatísticas", "Só os seus números, incluindo o que veio da Steam.", yearSelect())}
-    ${tiles([["clock", fmtH(memberHours(me.id)), "horas jogadas"], ["trophy", es.filter((e) => e.status === "zerado" && inYear(e.finished_on, y)).length, `zerados em ${y}`, "gold"], ["star", rs.length, "jogos avaliados", "gold"], ["grid", genreCount(played).length, "gêneros jogados"]])}
+    ${tiles([["clock", fmtH(memberHours(me.id)), "horas jogadas"], ["trophy", es.filter((e) => e.status === "zerado" && inYear(e.finished_on, y)).length, `zerados em ${y}`, "gold"], ...(es.some(isPlat) ? [["spark", es.filter((e) => isPlat(e) && inYear(e.platinum_on, y)).length, `platinas em ${y}`, "gold"]] : []), ["star", rs.length, "jogos avaliados", "gold"], ["grid", genreCount(played).length, "gêneros jogados"]])}
     <div class="grid g-2">
       ${card("Meus gêneros", gh.length ? donut(gh, fmtH(sum(gh.map(([, n]) => n))), "por horas") : donut(genreCount(played), new Set(played.map((e) => e.game_id)).size, "jogos"), { ico: "grid" })}
       ${card("Minha atividade", lineChart(activitySeries(es, months), months.map((m) => monthLabel(m, months.length > 12))), { ico: "chart", extra: rangePills() })}
@@ -1168,7 +1168,7 @@ function viewMember(id) {
       </div>
       <div class="phero-a">${isMe ? `<a href="#/perfil" class="btn">${icon("gear")} Editar perfil</a>` : `<a href="#/comparar/${m.id}" class="btn primary">Comparar comigo</a>`}<button class="btn" data-action="who" data-id="${m.id}" data-go="rankings">${icon("trophy")} ${isMe ? "Meu ranking" : `Ranking de ${esc(m.name)}`}</button></div>
     </section>
-    ${tiles([["clock", fmtH(memberHours(m.id)), "horas jogadas"], ["trophy", count.zerado, "zerados", "gold"], ["star", rs.length, "avaliados"], ["chart", fmt(avg(rs.map((e) => +e.rating))), "nota média", "gold"]])}
+    ${tiles([["clock", fmtH(memberHours(m.id)), "horas jogadas"], ["trophy", count.zerado, "zerados", "gold"], ...(count.plat ? [["spark", count.plat, "platinados", "gold"]] : []), ["star", rs.length, "avaliados"], ["chart", fmt(avg(rs.map((e) => +e.rating))), "nota média", "gold"]])}
     <div class="split">
       <div class="split-main">
         ${(() => { const top = (Array.isArray(m.top_games) ? m.top_games : []).map(gameById).filter(Boolean).slice(0, 4); return top.length ? `<section class="top4"><h2>${icon("trophy")} ${isMe ? "Meu Top 4" : `Top 4 de ${esc(m.name)}`}</h2><div class="top4-g">${top.map((g, i) => `<div class="top4-i">${cover(g, "", { inner: `<span class="pd-n">${i + 1}</span>` })}<span class="cc-t">${esc(g.title)}</span></div>`).join("")}</div></section>` : isMe ? `<a href="#/perfil" class="top4-empty">${icon("trophy")} Escolha seu Top 4 de jogos favoritos para aparecer aqui</a>` : ""; })()}
