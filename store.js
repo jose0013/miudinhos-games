@@ -96,11 +96,14 @@ function seed() {
     { id: "fc1", game_id: "g6", entry_user: "m1", user_id: "m3", body: "Concordo, a Shadowheart é a melhor.", created_at: ago(1) },
     { id: "fc2", game_id: "g3", entry_user: "m3", user_id: "m4", body: "10?? Você é corajoso.", created_at: ago(13) },
   ];
-  return { members, games, entries, comments, entry_likes, entry_comments };
+  const entry_reactions = [...entry_likes.map((l) => ({ ...l, emoji: "❤️" })),
+    { game_id: "g6", entry_user: "m1", user_id: "m4", emoji: "🔥", created_at: ago(1) }, { game_id: "g6", entry_user: "m1", user_id: "m2", emoji: "🔥", created_at: ago(1) },
+    { game_id: "g3", entry_user: "m3", user_id: "m2", emoji: "😮", created_at: ago(13) }, { game_id: "g2", entry_user: "m2", user_id: "m1", emoji: "😂", created_at: ago(2) }];
+  return { members, games, entries, comments, entry_likes, entry_comments, entry_reactions };
 }
 
 function createLocalStore() {
-  const KEY = "miudinhos-dados-v5";
+  const KEY = "miudinhos-dados-v6";
   const ME = "clube-me";
   let db;
   try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; }
@@ -117,7 +120,13 @@ function createLocalStore() {
     async loginOptions() { return db.members; },
     async signInAs(id) { setMe(id); },
     async signOut() { setMe(null); },
-    async loadAll() { return structuredClone({ steam_library: [], entry_likes: [], entry_comments: [], ...db }); },
+    async loadAll() { return structuredClone({ steam_library: [], entry_likes: [], entry_comments: [], entry_reactions: [], ...db }); },
+    async toggleReaction(game_id, entry_user, emoji) {
+      db.entry_reactions ||= [];
+      const me = getMe(), i = db.entry_reactions.findIndex((r) => r.game_id === game_id && r.entry_user === entry_user && r.user_id === me && r.emoji === emoji);
+      i >= 0 ? db.entry_reactions.splice(i, 1) : db.entry_reactions.push({ game_id, entry_user, user_id: me, emoji, created_at: now() });
+      save();
+    },
     async toggleLike(game_id, entry_user) {
       db.entry_likes ||= [];
       const me = getMe(), i = db.entry_likes.findIndex((l) => l.game_id === game_id && l.entry_user === entry_user && l.user_id === me);
@@ -204,12 +213,15 @@ async function createSupabaseStore() {
       ]).then((rs) => rs.map(ok));
       // a biblioteca da Steam vem à parte: se a tabela ainda não existir, o resto do site funciona
       // tabelas opcionais: se ainda não existirem, o resto do site funciona
-      const [lib, likes, fcomments] = await Promise.all([
+      const [lib, likes, fcomments, reactions] = await Promise.all([
         sb.from("steam_library").select("user_id,appid,name,playtime,last_played").limit(20000),
         sb.from("entry_likes").select("*"),
         sb.from("entry_comments").select("*"),
+        sb.from("entry_reactions").select("*"),
       ]);
-      return { members, games, entries, comments, steam_library: lib.error ? [] : lib.data, entry_likes: likes.error ? [] : likes.data, entry_comments: fcomments.error ? [] : fcomments.data };
+      // sem a tabela de reações (antes da atualização 7), as curtidas antigas viram ❤️
+      const rx = reactions.error ? (likes.error ? [] : likes.data.map((l) => ({ ...l, emoji: "❤️" }))) : reactions.data;
+      return { members, games, entries, comments, steam_library: lib.error ? [] : lib.data, entry_likes: likes.error ? [] : likes.data, entry_comments: fcomments.error ? [] : fcomments.data, entry_reactions: rx, hasReactions: !reactions.error };
     },
     async addGame(g) { return ok(await sb.from("games").insert({ ...g, created_by: meId }).select().single()); },
     async updateGame(id, patch) { ok(await sb.from("games").update(patch).eq("id", id)); },
@@ -228,6 +240,16 @@ async function createSupabaseStore() {
       else ok(await sb.from("entry_likes").insert({ game_id, entry_user, user_id: meId }));
     },
     async addFeedComment(game_id, entry_user, body) { ok(await sb.from("entry_comments").insert({ game_id, entry_user, user_id: meId, body })); },
+    async toggleReaction(game_id, entry_user, emoji) {
+      const q = () => sb.from("entry_reactions").select("user_id").eq("game_id", game_id).eq("entry_user", entry_user).eq("user_id", meId).eq("emoji", emoji);
+      const mine = await q();
+      if (mine.error) { // tabela ainda não criada: usa as curtidas antigas para o ❤️
+        if (emoji !== "❤️") throw new Error("Rode a atualização 7 do banco para usar as outras reações.");
+        return this.toggleLike(game_id, entry_user);
+      }
+      if (mine.data.length) ok(await sb.from("entry_reactions").delete().eq("game_id", game_id).eq("entry_user", entry_user).eq("user_id", meId).eq("emoji", emoji));
+      else ok(await sb.from("entry_reactions").insert({ game_id, entry_user, user_id: meId, emoji }));
+    },
     async deleteFeedComment(id) { ok(await sb.from("entry_comments").delete().eq("id", id)); },
     async deleteComment(id) { ok(await sb.from("comments").delete().eq("id", id)); },
     async updateMe(patch) { ok(await sb.from("members").update(patch).eq("id", meId)); },
