@@ -67,13 +67,14 @@ function seed() {
     E("g9", "m4", null, "quero", null, "", 1),
   ];
   // notas por categoria e datas para o exemplo
-  const off = { g1: [1, 0, -1], g2: [0, 1, -2], g3: [1, 0, 1], g4: [0, 1, -1], g5: [-1, 1, 1], g6: [1, 0, -1], g7: [0, 1, -2], g8: [-2, 1, -3], g9: [0, 0, 0] };
+  const off = { g1: [1, 0, -1, 1, 0], g2: [0, 1, -2, 1, 1], g3: [1, 0, 1, 1, 1], g4: [0, 1, -1, 0, -1], g5: [-1, 1, 1, 1, 0], g6: [1, 0, -1, 1, 1], g7: [0, 1, -2, 0, -1], g8: [-2, 1, -3, 0, 2], g9: [0, 0, 0, 0, 0] };
   const clamp = (v) => Math.max(1, Math.min(10, v));
   entries.forEach((e, i) => {
     if (e.rating != null) {
-      const o = off[e.game_id] || [0, 0, 0];
-      [e.rating_story, e.rating_gameplay, e.rating_graphics] = o.map((d) => clamp(Math.round(e.rating) + d));
-      e.rating = Math.round(((e.rating_story + e.rating_gameplay + e.rating_graphics) / 3) * 10) / 10;
+      const o = off[e.game_id] || [0, 0, 0, 0, 0];
+      const v = o.map((d) => clamp(Math.round(e.rating) + d));
+      [e.rating_story, e.rating_gameplay, e.rating_graphics, e.rating_immersion, e.rating_content] = v;
+      e.rating = Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10;
     }
     const day = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
     if (e.status === "zerado") { e.finished_on = day(5 + i * 3); e.started_on = day(25 + i * 4); }
@@ -106,7 +107,7 @@ function seed() {
 }
 
 function createLocalStore() {
-  const KEY = "miudinhos-dados-v7";
+  const KEY = "miudinhos-dados-v8";
   const ME = "clube-me";
   let db;
   try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; }
@@ -174,7 +175,7 @@ function createLocalStore() {
 
 export function isEmptyEntry(p) {
   return p.rating == null && !p.status && p.hours == null && !(p.review || "").trim() && !p.favorite &&
-    p.rating_story == null && p.rating_gameplay == null && p.rating_graphics == null && !p.started_on && !p.finished_on;
+    p.rating_story == null && p.rating_gameplay == null && p.rating_graphics == null && p.rating_immersion == null && p.rating_content == null && !p.started_on && !p.finished_on;
 }
 
 /* ---------------- Supabase (online) ---------------- */
@@ -233,7 +234,14 @@ async function createSupabaseStore() {
       if (isEmptyEntry(patch)) {
         ok(await sb.from("entries").delete().eq("game_id", game_id).eq("user_id", meId));
       } else {
-        ok(await sb.from("entries").upsert({ game_id, user_id: meId, ...patch, updated_at: now() }));
+        const row = { game_id, user_id: meId, ...patch, updated_at: now() };
+        const res = await sb.from("entries").upsert(row);
+        // banco ainda sem a atualização 8: salva sem Imersão e Conteúdo em vez de dar erro
+        if (res.error && /rating_(immersion|content)/.test(res.error.message || "")) {
+          console.warn("Rode supabase/atualizacao-8.sql para salvar Imersão e Conteúdo.");
+          const { rating_immersion, rating_content, ...rest } = row;
+          ok(await sb.from("entries").upsert(rest));
+        } else ok(res);
       }
     },
     async addComment(game_id, body) { ok(await sb.from("comments").insert({ game_id, user_id: meId, body })); },

@@ -17,7 +17,7 @@ const STATUS = {
   comprar: { label: "Quero comprar" },
 };
 const LIB_STATUS = Object.keys(STATUS);
-const CATS = [["rating_story", "História", "Hist"], ["rating_gameplay", "Gameplay", "Gplay"], ["rating_graphics", "Gráficos", "Gráf"]];
+const CATS = [["rating_story", "História", "História"], ["rating_gameplay", "Diversão", "Diversão"], ["rating_graphics", "Beleza visual", "Visual"], ["rating_immersion", "Imersão", "Imersão"], ["rating_content", "Conteúdo", "Conteúdo"]];
 const PLATFORM_OPTS = ["PC", "PlayStation", "Xbox", "Nintendo Switch", "Celular"];
 const EMOJIS = ["🎮", "🐉", "🦊", "👾", "🍄", "🐸", "🤖", "🧙", "🐱", "🐼", "👻", "🔥", "⚡", "🌵", "🍕", "🦖", "🐙", "🦄", "💀", "🥷"];
 const COLORS = ["#a78bfa", "#40bcf4", "#ff8000", "#f43f5e", "#22c55e", "#facc15", "#ec4899", "#22d3ee"];
@@ -985,7 +985,7 @@ function viewGame(id) {
   const facts = [g.released && ["Lançamento", fmtDate(g.released)], g.developers && ["Desenvolvedora", g.developers], g.platform && ["Plataformas", g.platform], g.genre && ["Gêneros", g.genre], g.playtime && ["Tempo médio", `${g.playtime} h`], g.metacritic && ["Metacritic", g.metacritic]].filter(Boolean);
   let body;
   if (tab === "galera") {
-    body = rs.length ? `<div class="rows">${rs.slice().sort((x, y) => y.rating - x.rating).map((e) => { const m = member(e.user_id); return `<div class="vote ${e.user_id === S.me.id ? "me" : ""}">${avatar(m, "md")}<div class="vote-m"><a href="#/membro/${m.id}"><b>${esc(m.name)}</b></a><small class="muted">${[e.status ? STATUS[e.status].label : "", e.hours ? `${fmt(+e.hours)} h` : "", e.finished_on ? `zerou ${fmtDate(e.finished_on)}` : ""].filter(Boolean).join(" · ")}</small></div><div class="vote-c">${CATS.map(([k, l]) => `<span title="${l}"><small>${l}</small><i><em style="width:${(+e[k] || 0) * 10}%"></em></i><b>${e[k] != null ? fmtInt(e[k]) : "–"}</b></span>`).join("")}</div>${score(+e.rating, "lg")}</div>`; }).join("")}</div>
+    body = rs.length ? `<div class="rows">${rs.slice().sort((x, y) => y.rating - x.rating).map((e) => { const m = member(e.user_id); return `<div class="vote ${e.user_id === S.me.id ? "me" : ""}">${avatar(m, "md")}<div class="vote-m"><a href="#/membro/${m.id}"><b>${esc(m.name)}</b></a><small class="muted">${[e.status ? STATUS[e.status].label : "", e.hours ? `${fmt(+e.hours)} h` : "", e.finished_on ? `zerou ${fmtDate(e.finished_on)}` : ""].filter(Boolean).join(" · ")}</small></div><div class="vote-c">${CATS.map(([k, l, sh]) => `<span title="${l}"><small>${sh}</small><i><em style="width:${(+e[k] || 0) * 10}%"></em></i><b>${e[k] != null ? fmtInt(e[k]) : "–"}</b></span>`).join("")}</div>${score(+e.rating, "lg")}</div>`; }).join("")}</div>
       ${rs.length > 1 ? `<div class="means">${CATS.map(([k, l]) => `<div><b class="${scoreClass(catAvg(g.id, k))}">${fmt(catAvg(g.id, k))}</b><span>${l}</span></div>`).join("")}<div><b class="${scoreClass(a)}">${fmt(a)}</b><span>Média do grupo</span></div></div>${spread(g.id) >= 3 ? `<p class="note warn">${icon("spark")} Treta! As notas variam ${fmt(spread(g.id))} pontos.</p>` : ""}` : ""}`
       : empty("Ninguém do grupo avaliou este jogo ainda.", `<button class="btn primary" data-action="rate" data-id="${g.id}">${icon("star")} Ser o primeiro</button>`);
   } else if (tab === "reviews") {
@@ -1048,7 +1048,7 @@ function openRateModal(gid) {
       <header class="modal-h">${cover(g, "c-xs", { link: false })}<div class="row-t"><h2 id="rate-t">${esc(g.title)}</h2><small class="muted">Sua avaliação</small></div><button class="ibtn" data-action="close-modal" aria-label="Fechar">${icon("x")}</button></header>
       <form data-form="entry" data-id="${g.id}" class="modal-b form">
         <fieldset><legend>Status</legend><div class="chips">${Object.entries(STATUS).map(([k, s]) => `<label class="chip"><input type="radio" class="sr" name="status" value="${k}" ${mine.status === k ? "checked" : ""} data-status><i class="dot st-${k}"></i>${s.label}</label>`).join("")}<label class="chip"><input type="radio" class="sr" name="status" value="" ${!mine.status ? "checked" : ""} data-status>Nenhum</label></div></fieldset>
-        <fieldset><legend>Nota <small class="muted">· a nota final é a média das três</small></legend>
+        <fieldset><legend>Nota <small class="muted">· a nota final é a média dos critérios que você der</small></legend>
           <div class="sliders">${CATS.map(([k, l]) => sliderRow(k, l, mine[k] ?? legacy)).join("")}</div>
           <div class="overall"><span>Minha nota</span><b data-overall class="score lg ${scoreClass(mine.rating)}">${fmt(mine.rating)}</b>
             <button type="button" class="fav ${mine.favorite ? "on" : ""}" data-action="toggle-fav" aria-pressed="${mine.favorite ? "true" : "false"}" title="Favorito">${icon("heart")}</button><input type="hidden" name="favorite" value="${mine.favorite ? "1" : ""}"></div>
@@ -1058,7 +1058,7 @@ function openRateModal(gid) {
           <label>Comecei em<input type="date" name="started_on" value="${esc(mine.started_on || "")}"></label>
           <label>Zerei em<input type="date" name="finished_on" value="${esc(mine.finished_on || "")}"></label>
         </div>
-        <label>Review <small class="muted">(opcional)</small><textarea name="review" rows="4" maxlength="2000" placeholder="O que achou da história, da gameplay, dos gráficos?">${esc(mine.review || "")}</textarea></label>
+        <label>Review <small class="muted">(opcional)</small><textarea name="review" rows="4" maxlength="2000" placeholder="O que achou da história, da diversão, do visual, da imersão e do conteúdo?">${esc(mine.review || "")}</textarea></label>
         <footer class="modal-f">${isRated(mine) ? `<button type="button" class="btn ghost" data-action="clear-rating">Tirar notas</button>` : ""}<span class="grow"></span><button type="button" class="btn" data-action="close-modal">Cancelar</button><button class="btn primary">Salvar</button></footer>
       </form>
     </div>`;

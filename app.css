@@ -667,3 +667,4 @@ details.alt[open] summary { margin-bottom: 14px; }
 .thread > .linkbtn { align-self: flex-start; font-size: .8rem; }
 .post.flash { animation: flash 1.6s ease-out; }
 @keyframes flash { 0%, 30% { box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.post-b > .cv, .review > .cv, .feature > .cv { align-self: flex-start; }

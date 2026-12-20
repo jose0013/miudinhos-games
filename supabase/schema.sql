@@ -54,6 +54,8 @@ create table if not exists entries (
   rating_story numeric(3,1) check (rating_story between 0 and 10),
   rating_gameplay numeric(3,1) check (rating_gameplay between 0 and 10),
   rating_graphics numeric(3,1) check (rating_graphics between 0 and 10),
+  rating_immersion numeric(3,1) check (rating_immersion between 0 and 10),
+  rating_content numeric(3,1) check (rating_content between 0 and 10),
   started_on date,
   finished_on date,
   status text constraint entries_status_check check (status in ('jogando', 'zerado', 'pausado', 'largado', 'quero', 'comprar')),
