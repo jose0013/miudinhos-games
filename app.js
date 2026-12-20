@@ -3,9 +3,9 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261220x";
-import { createStore } from "./store.js?v=20261220x";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261220x";
+import { CONFIG } from "./config.js?v=20261220y";
+import { createStore } from "./store.js?v=20261220y";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261220y";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -561,9 +561,9 @@ function achBoard(uid) {
     ${RAR_ORDER.map((r) => { const l = list.filter((a) => a.rarity === r); return l.length ? `<section class="ach-sec"><h3><span class="rar r-${r}">${RARITY[r][0]}</span><small>${l.filter((a) => a.ok).length}/${l.length} · ${RARITY[r][1]} XP cada</small></h3><div class="ach-grid2">${l.sort((x, y) => y.ok - x.ok).map((a) => achCard(a, uid === S.me.id)).join("")}</div></section>` : ""; }).join("")}`;
 }
 const personPick = (key) => `<div class="chips">${S.members.map((m) => `<button class="chip ${(ui[key] || S.me.id) === m.id ? "on" : ""}" data-action="pick" data-k="${key}" data-id="${m.id}">${avatar(m, "xs")}${esc(m.id === S.me.id ? "Eu" : m.name)}</button>`).join("")}</div>`;
-const CH_TABS = [["bingo", "🎯 Bingo"], ["conquistas", "🏅 Conquistas"], ["titulos", "👑 Títulos"], ["metas", "📈 Metas"]];
+const CH_TABS = [["bingo", "🎯", "Bingo do ano"], ["conquistas", "🏅", "Conquistas"], ["titulos", "👑", "Títulos e coroas"]];
 function viewChallenges() {
-  const y = String(new Date().getFullYear()), N = S.members.length, mo = monthlyNow(), tab = CH_TABS.some(([k]) => k === ui.chTab) ? ui.chTab : "bingo";
+  const y = String(new Date().getFullYear()), mo = monthlyNow(), tab = CH_TABS.some(([k]) => k === ui.chTab) ? ui.chTab : "bingo";
   const who = S.members.find((m) => m.id === ui.chWho) || S.me;
   let body = "";
   if (tab === "bingo") {
@@ -577,22 +577,14 @@ function viewChallenges() {
     body = `${personPick("chWho")}${achBoard(who.id)}`;
   } else if (tab === "titulos") {
     const sw = specialWinners();
-    body = `${card("Coroas do grupo", `<p class="muted small">Cada coroa fica com quem lidera a categoria agora, usando só jogos avaliados. Se alguém passar, a coroa muda de dono e aparece no feed.</p><div class="crowns">${Object.keys(CROWN_INFO).map((t) => { const w = sw.find((x) => x.title === t); return `<div class="crown-c"><span class="crown-i">${w?.icon || "👑"}</span><div><b>${t}</b><small>${CROWN_INFO[t]}</small></div>${w ? `<a href="#/membro/${w.m.id}" class="crown-h">${avatar(w.m, "sm")}<span><b>${esc(w.m.name)}</b><small>${w.desc}</small></span></a>` : `<span class="muted small">Ninguém ainda</span>`}</div>`; }).join("")}</div>`, { ico: "trophy", cls: "gold-card" })}
-      ${card("Títulos conquistáveis", `<p class="muted small">Toda conquista Épica ou Lendária dá um título permanente. Escolha em <a href="#/perfil" class="linkbtn">Editar perfil</a> qual aparece em destaque embaixo do seu nome.</p><div class="crowns">${ACH.filter((a) => a[4] === "epica" || a[4] === "lendaria").map(([id, ic, name, desc, r]) => { const hs = S.members.filter((m) => achOfM(m.id).find((a) => a.id === id)?.ok); return `<div class="crown-c"><span class="crown-i">${ic}</span><div><b>${esc(name)} <span class="rar r-${r}">${RARITY[r][0]}</span></b><small>${esc(desc)}</small></div><span class="av-row">${hs.map((m) => avatar(m, "xs")).join("") || `<span class="muted small">Ninguém ainda</span>`}</span></div>`; }).join("")}</div>`, { ico: "star" })}`;
-  } else {
-    const doy = Math.max(1, Math.round((Date.now() - new Date(+y, 0, 1)) / 864e5)), diy = (+y % 4 === 0 ? 366 : 365);
-    const people = S.members.map((m) => { const n = entriesBy(m.id).filter((e) => e.status === "zerado" && inYear(e.finished_on, y)).length, goal = +m.year_goal || 12; return { m, n, goal, fc: Math.round((n / doy) * diy) }; }).sort((a, b) => b.n / b.goal - a.n / a.goal);
-    const ratedY = S.entries.filter((e) => isRated(e) && entryYear(e) === y), cT = Math.max(50, 25 * N);
-    body = `${card(`Meta coletiva de ${y}`, `<div class="coll"><div class="coll-h"><b>${ratedY.length}<small> / ${cT} avaliações</small></b><span>Juntos, avaliem ${cT} jogos em ${y}.</span></div>
-        <div class="coll-bar">${S.members.map((m, i) => { const n = ratedY.filter((e) => e.user_id === m.id).length; return n ? `<i style="width:${(n / Math.max(cT, ratedY.length)) * 100}%;background:${safeColor(m.color)}" title="${esc(m.name)}: ${n}"></i>` : ""; }).join("")}</div>
-        <div class="coll-leg">${S.members.map((m) => `<span>${avatar(m, "xs")} ${esc(m.name)} <b>${ratedY.filter((e) => e.user_id === m.id).length}</b></span>`).join("")}</div></div>`, { ico: "users", cls: "gold-card" })}
-      <div class="goals" style="--cols:${Math.min(5, people.length)}">${people.map(({ m, n, goal, fc }) => `<a href="#/membro/${m.id}" class="goal-c">${ring((n / goal) * 100, `${n}/${goal}`, "zerados")}<b>${esc(m.name)}</b><small>${n >= goal ? "Meta batida! 🎉" : `Nesse ritmo: ${fc} até dezembro`}</small></a>`).join("")}</div>`;
+    body = `${card("Coroas do grupo", `<p class="muted small">Cada coroa fica com quem lidera a categoria agora, usando só jogos avaliados. Se alguém passar, a coroa muda de dono e aparece no feed.</p><div class="crowns2">${Object.keys(CROWN_INFO).map((t) => { const w = sw.find((x) => x.title === t); return `<div class="crown-v"><div class="cv-top"><span class="crown-i">${w?.icon || "👑"}</span><div><b>${t}</b><small>${CROWN_INFO[t][0].toUpperCase() + CROWN_INFO[t].slice(1)}.</small></div></div>${w ? `<a href="#/membro/${w.m.id}" class="cv-own">${avatar(w.m, "sm")}<span><small>👑 Com a coroa</small><b>${esc(w.m.name)}</b></span><em>${w.desc}</em></a>` : `<div class="cv-own none">Ninguém ainda: a coroa está livre</div>`}</div>`; }).join("")}</div>`, { ico: "trophy", cls: "gold-card" })}
+      ${card("Títulos conquistáveis", `<p class="muted small">Toda conquista Épica ou Lendária dá um título permanente. Escolha em <a href="#/perfil" class="linkbtn">Editar perfil</a> qual aparece em destaque embaixo do seu nome.</p><div class="crowns2">${ACH.filter((a) => a[4] === "epica" || a[4] === "lendaria").map(([id, ic, name, desc, r]) => { const hs = S.members.filter((m) => achOfM(m.id).find((a) => a.id === id)?.ok); return `<div class="crown-v"><div class="cv-top"><span class="crown-i r-${r}">${ic}</span><div><b>${esc(name)}</b><small>${esc(desc)}</small></div><span class="rar r-${r}">${RARITY[r][0]}</span></div><div class="cv-own ${hs.length ? "" : "none"}">${hs.length ? `<span class="av-row">${hs.map((m) => avatar(m, "xs")).join("")}</span><em>${hs.map((m) => esc(m.name)).join(", ")}</em>` : "Ninguém conquistou ainda"}</div></div>`; }).join("")}</div>`, { ico: "star" })}`;
   }
-  return `${pageHead("grupo", "Desafios", "Desafio do mês, bingo do ano, conquistas, títulos e metas.")}
+  return `${pageHead("grupo", "Desafios", "Desafio do mês, bingo do ano, conquistas e títulos.")}
     <section class="month-ch ${mo.done ? "done" : ""}"><span class="mc-i">${mo.icon}</span><div class="mc-t"><span class="rt-kicker">Desafio de ${MONTHS_FULL[new Date().getMonth()]}${mo.done ? " · completo! 🎉" : ` · faltam ${mo.daysLeft} ${mo.daysLeft === 1 ? "dia" : "dias"}`}</span><h2>${esc(mo.title)}</h2><p>${esc(mo.desc)}</p>
       <div class="mc-bar"><span class="meter lg"><i style="width:${(mo.cur / mo.target) * 100}%"></i></span><b>${mo.cur}/${mo.target}</b></div>
       ${mo.contrib.length ? `<div class="av-row">${mo.contrib.map((x) => `<span class="avs">${avatar(x.m, "xs")}<b>${x.n}</b></span>`).join("")}</div>` : `<small class="muted">Ninguém contribuiu ainda. Bora!</small>`}</div></section>
-    <div class="tabs">${CH_TABS.map(([k, l]) => `<button class="tab ${tab === k ? "on" : ""}" data-action="ch-tab" data-k="${k}">${l}</button>`).join("")}</div>
+    <div class="segtabs">${CH_TABS.map(([k, ic, l]) => { const sub = k === "bingo" ? `${bingoOf(S.me.id, y).done}/24 casas · ${bingoOf(S.me.id, y).lines} ${bingoOf(S.me.id, y).lines === 1 ? "linha" : "linhas"}` : k === "conquistas" ? `${achOfM(S.me.id).filter((a) => a.ok).length} de ${ACH.length} desbloqueadas` : `${titlesOf(S.me.id).length} ${titlesOf(S.me.id).length === 1 ? "título seu" : "títulos seus"}`; return `<button class="seg ${tab === k ? "on" : ""}" data-action="ch-tab" data-k="${k}"><span class="seg-i">${ic}</span><span class="seg-t"><b>${l}</b><small>${sub}</small></span></button>`; }).join("")}</div>
     ${body}`;
 }
 
@@ -1041,6 +1033,9 @@ function viewGroupDash() {
     </section>
     ${whoFilter()}
     ${tiles([["star", rs.length, "avaliações"], ["grid", gg.length, "jogos avaliados"], ["flag", groupZerados(y).length, `zerados em ${y}`, "ok"], ["clock", fmtH(sum(rs.map((e) => +e.hours || 0))), "horas (jogos avaliados)"], ["chart", fmt(avg(rs.map((e) => +e.rating))), lbl("nota média do grupo", "minha nota média", (n) => `nota média de ${n}`), "gold"]])}
+    ${w ? "" : (() => { const y0 = String(new Date().getFullYear()), ry = S.entries.filter((e) => isRated(e) && entryYear(e) === y0), cT = Math.max(50, 25 * S.members.length); return card(`Meta coletiva de ${y0}`, `<div class="coll"><div class="coll-h"><b>${ry.length}<small> / ${cT} avaliações</small></b><span>Juntos, avaliem ${cT} jogos em ${y0}.</span></div>
+      <div class="coll-bar">${S.members.map((m) => { const n = ry.filter((e) => e.user_id === m.id).length; return n ? `<i style="width:${(n / Math.max(cT, ry.length)) * 100}%;background:${safeColor(m.color)}" title="${esc(m.name)}: ${n}"></i>` : ""; }).join("")}</div>
+      <div class="coll-leg">${S.members.map((m) => `<span>${avatar(m, "xs")} ${esc(m.name)} <b>${ry.filter((e) => e.user_id === m.id).length}</b></span>`).join("")}</div></div>`, { ico: "target", cls: "gold-card" }); })()}
     ${ratedNote()}
     <div class="grid g-3">
       ${card(lbl("Top 5 do grupo", "Meu top 5", (n) => `Top 5 de ${n}`), top.length ? `<div class="rows">${top.map((g, i) => rankRow(g, i)).join("")}</div>` : empty("Ninguém avaliou um jogo ainda."), { ico: "trophy", link: "#/rankings", linkText: "Rankings" })}
@@ -1739,38 +1734,72 @@ function openRateModal(gid) {
 }
 
 /* ============================ EDITAR PERFIL ============================ */
-function viewEditProfile() {
-  const me = S.me, draft = ui.draft || {};
-  const av = draft.avatar_url !== undefined ? draft.avatar_url : me.avatar_url;
-  const cv = draft.cover_url !== undefined ? draft.cover_url : me.cover_url;
-  const preview = { ...me, avatar_url: av, cover_url: cv, banner_game: draft.banner_game !== undefined ? draft.banner_game : me.banner_game };
-  const arts = S.games.filter((g) => artUrl(g) && myEntry(g.id)).sort((a, b) => (myEntry(b.id)?.rating ?? -1) - (myEntry(a.id)?.rating ?? -1)).slice(0, 15);
-  return `${pageHead("eu", "Editar perfil", "", `<a href="#/membro/${me.id}" class="btn">Ver meu perfil</a>`)}
-    <section class="pbanner sm" style="${bgVar(memberBanner(preview))}"></section>
-    <section class="phero">${avatar(preview, "xl")}<div class="phero-t"><h1>${esc(me.name)}</h1><p class="muted small">Prévia</p></div></section>
-    <form data-form="profile" class="grid g-2">
-      ${card("Foto e capa", `
-        <div class="row-a"><label class="btn">${icon("user")} Enviar foto<input type="file" accept="image/*" data-upload="avatar" class="sr"></label>${av ? `<button type="button" class="btn ghost" data-action="clear-img" data-k="avatar_url">Tirar foto</button>` : ""}</div>
-        <div class="row-a"><label class="btn">${icon("plus")} Enviar capa<input type="file" accept="image/*" data-upload="cover" class="sr"></label>${cv ? `<button type="button" class="btn ghost" data-action="clear-img" data-k="cover_url">Tirar capa</button>` : ""}</div>
-        <span class="label">Ou use a arte de um jogo seu</span>
-        <div class="arts"><label class="art auto"><input type="radio" class="sr" name="banner_game" value="" ${!preview.banner_game ? "checked" : ""} data-art><span>Automática<small>maior nota</small></span></label>${arts.map((g) => `<label class="art"><input type="radio" class="sr" name="banner_game" value="${g.id}" ${preview.banner_game === g.id ? "checked" : ""} data-art><span style="${bgVar(artUrl(g), "background-image")}"><small>${esc(g.title)}</small></span></label>`).join("")}</div>
-        <p class="muted small">Uma capa enviada tem prioridade sobre a arte do jogo.</p>`, { ico: "user" })}
-      ${card("Meu Top 4", (() => { const cur = Array.isArray(me.top_games) ? me.top_games : []; const opts = entriesBy(me.id).filter((e) => !WISH.includes(e.status)).map((e) => [e, gameById(e.game_id)]).filter(([, g]) => g).sort(([a], [b]) => (b.rating ?? -1) - (a.rating ?? -1)); return opts.length ? `<p class="muted small">Seus 4 jogos favoritos de todos os tempos. Aparecem no topo do seu perfil.</p><div class="form top4-f">${[0, 1, 2, 3].map((i) => `<label>${i + 1}º<select name="top"><option value="">—</option>${opts.map(([e, g]) => `<option value="${g.id}" ${cur[i] === g.id ? "selected" : ""}>${esc(g.title)}${isRated(e) ? ` (★ ${fmt(+e.rating)})` : ""}</option>`).join("")}</select></label>`).join("")}</div>` : empty("Avalie ou adicione jogos que você jogou para escolher seu Top 4."); })(), { ico: "trophy" })}
-      ${card("Meus títulos", (() => { const all = titlesOf(me.id), tags = Array.isArray(me.title_tags) ? me.title_tags : []; return all.length ? `<p class="muted small">Ganhe títulos com conquistas Épicas e Lendárias, ou liderando uma categoria do grupo (coroas 👑, que mudam de dono). <a href="#/desafios" data-action="ch-tab" data-k="titulos" class="linkbtn">Ver todos</a></p>
-        <div class="form"><label>Título em destaque <small class="muted">(aparece grande embaixo do seu nome)</small><select name="featured_title"><option value="">Nenhum</option>${all.map((t) => `<option value="${esc(t.id)}" ${me.featured_title === t.id ? "selected" : ""}>${t.crown ? "👑" : t.icon} ${esc(t.label)}</option>`).join("")}</select></label>
-        <fieldset><legend>Tags embaixo do nome <small class="muted">· até 3 (sem escolher, aparecem as suas coroas)</small></legend><div class="chips">${all.map((t) => `<label class="chip"><input type="checkbox" class="sr" name="title_tags" value="${esc(t.id)}" ${tags.includes(t.id) ? "checked" : ""} data-tag-limit>${t.crown ? "👑" : t.icon} ${esc(t.label)}</label>`).join("")}</div></fieldset></div>` : empty("Você ainda não tem títulos. Desbloqueie conquistas Épicas ou lidere uma categoria do grupo.", `<a class="btn" href="#/desafios" data-action="ch-tab" data-k="titulos">Ver como ganhar</a>`); })(), { ico: "trophy", cls: "gold-card" })}
-      ${card("Sobre você", `<div class="form">
-        <label>Nome<input name="name" required maxlength="30" value="${esc(me.name)}"></label>
-        <label>Bio <small class="muted">(opcional)</small><textarea name="bio" rows="2" maxlength="300" placeholder="Ex.: Viciado em RPG, odeia jogo de terror.">${esc(me.bio || "")}</textarea></label>
-        <label>Meta de zerados em ${new Date().getFullYear()}<input type="number" name="year_goal" min="1" max="365" value="${+me.year_goal || 12}"></label>
-        <fieldset><legend>Onde eu jogo</legend><div class="chips">${PLATFORM_OPTS.map((p) => `<label class="chip"><input type="checkbox" class="sr" name="platforms" value="${p}" ${(me.platforms || "").split(",").map((x) => x.trim()).includes(p) ? "checked" : ""}>${p}</label>`).join("")}</div></fieldset>
-        <fieldset><legend>Ícone (sem foto)</legend><div class="emojis">${EMOJIS.map((e) => `<label><input type="radio" class="sr" name="emoji" value="${e}" ${me.emoji === e ? "checked" : ""}><span>${e}</span></label>`).join("")}</div></fieldset>
-        <fieldset><legend>Cor</legend><div class="colors">${COLORS.map((c) => `<label><input type="radio" class="sr" name="color" value="${c}" ${me.color === c ? "checked" : ""}><span style="background:${c}"></span></label>`).join("")}</div></fieldset>
-        <button class="btn primary">Salvar perfil</button></div>`, { ico: "gear" })}
-    </form>
-    ${card("Steam", steamImportBlock("steam-profile"), { ico: "steam" })}
-    <div class="row-a">${installBtn()}<button class="btn ghost" data-action="logout">${store.mode === "demo" ? "Trocar de pessoa" : "Sair da conta"}</button></div>`;
+/* ============================ EDITAR PERFIL (configurações) ============================ */
+const SET_TABS = [["perfil", "Perfil", "user"], ["aparencia", "Aparência", "spark"], ["top4", "Top 4", "trophy"], ["titulos", "Títulos", "star"], ["steam", "Steam", "steam"], ["conta", "Conta", "gear"]];
+const frow = (title, hint, control) => `<div class="frow"><div class="frow-l"><b>${title}</b>${hint ? `<small>${hint}</small>` : ""}</div><div class="frow-c">${control}</div></div>`;
+function profilePreview(m) {
+  const t = shownTitles(m);
+  return `<section class="pv" style="${bgVar(memberBanner(m))}"><div class="pv-in">${avatar(m, "lg")}<div class="pv-t"><b>${esc(m.name)} ${levelBadge(m.id)}</b>
+    ${t.featured ? `<span class="feat-title sm ${t.featured.crown ? "crown" : "r-" + t.featured.rarity}">${t.featured.crown ? "👑" : t.featured.icon} ${esc(t.featured.label)}</span>` : ""}
+    ${t.tags.length ? `<span class="tags">${t.tags.map((x) => `<span class="tag ${x.crown ? "crown" : "earned r-" + x.rarity}">${x.crown ? "👑" : x.icon} ${esc(x.label)}</span>`).join("")}</span>` : ""}</div>
+    <a href="#/membro/${m.id}" class="btn sm">Ver perfil</a></div></section>`;
 }
+function viewEditProfile() {
+  const me = S.me, tab = SET_TABS.some(([k]) => k === ui.setTab) ? ui.setTab : "perfil";
+  let body = "";
+  if (tab === "perfil") {
+    body = `<form data-form="profile" class="set-form">
+      ${frow("Nome", "Como o grupo te vê.", `<input name="name" required maxlength="30" value="${esc(me.name)}">`)}
+      ${frow("Bio", "Uma frase sobre você. Opcional.", `<textarea name="bio" rows="3" maxlength="300" placeholder="Ex.: Viciado em RPG, odeia jogo de terror.">${esc(me.bio || "")}</textarea>`)}
+      ${frow(`Meta de ${new Date().getFullYear()}`, "Quantos jogos você quer zerar no ano. Aparece no seu painel.", `<input type="number" name="year_goal" min="1" max="365" value="${+me.year_goal || 12}" class="w-sm">`)}
+      ${frow("Onde eu jogo", "Aparece no seu perfil.", `<div class="chips">${PLATFORM_OPTS.map((p) => `<label class="chip"><input type="checkbox" class="sr" name="platforms" value="${p}" ${(me.platforms || "").split(",").map((x) => x.trim()).includes(p) ? "checked" : ""}>${p}</label>`).join("")}</div>`)}
+      <div class="set-save"><button class="btn primary">Salvar alterações</button></div></form>`;
+  } else if (tab === "aparencia") {
+    const arts = S.games.filter((g) => artUrl(g) && myEntry(g.id) && !WISH.includes(myEntry(g.id).status)).sort((a, b) => (myEntry(b.id)?.rating ?? -1) - (myEntry(a.id)?.rating ?? -1)).slice(0, 12);
+    body = `${frow("Foto", "Quadrada, aparece no feed, nos rankings e no perfil.", `<div class="av-edit">${avatar(me, "xl")}<div class="row-a"><label class="btn">${icon("user")} Enviar foto<input type="file" accept="image/*" data-upload="avatar" class="sr"></label>${me.avatar_url ? `<button type="button" class="btn ghost" data-action="clear-img" data-k="avatar_url">Remover</button>` : ""}</div></div>`)}
+      ${frow("Capa do perfil", "Envie uma imagem ou use a arte de um jogo seu. Uma capa enviada tem prioridade.", `<div class="row-a"><label class="btn">${icon("plus")} Enviar capa<input type="file" accept="image/*" data-upload="cover" class="sr"></label>${me.cover_url ? `<button type="button" class="btn ghost" data-action="clear-img" data-k="cover_url">Remover capa enviada</button>` : ""}</div>
+        <div class="arts2"><button type="button" class="art2 auto ${!me.banner_game ? "on" : ""}" data-action="set-me" data-k="banner_game" data-v=""><span>Automática</span><small>jogo com a sua maior nota</small></button>${arts.map((g) => `<button type="button" class="art2 ${me.banner_game === g.id ? "on" : ""}" style="${bgVar(artUrl(g), "background-image")}" data-action="set-me" data-k="banner_game" data-v="${g.id}"><small>${esc(g.title)}</small></button>`).join("")}</div>`)}
+      ${frow("Ícone", "Aparece quando você não tem foto.", `<div class="emojis">${EMOJIS.map((e) => `<button type="button" class="emo ${me.emoji === e ? "on" : ""}" data-action="set-me" data-k="emoji" data-v="${e}">${e}</button>`).join("")}</div>`)}
+      ${frow("Cor", "Contorno do seu avatar e detalhes do perfil.", `<div class="colors">${COLORS.map((c) => `<button type="button" class="col ${me.color === c ? "on" : ""}" style="background:${c}" data-action="set-me" data-k="color" data-v="${c}" aria-label="Cor ${c}"></button>`).join("")}</div>`)}`;
+  } else if (tab === "top4") {
+    const top = (Array.isArray(me.top_games) ? me.top_games : []).slice(0, 4);
+    body = `<p class="set-intro">Seus 4 jogos favoritos de todos os tempos. Eles ficam no topo do seu perfil, como uma estante. Clique num espaço para escolher.</p>
+      <div class="t4">${[0, 1, 2, 3].map((i) => { const g = gameById(top[i]); return g ? `<div class="t4-s full"><button class="t4-c" data-action="top4-pick" data-i="${i}" title="Trocar">${cover(g, "", { link: false, inner: `<span class="pd-n r${i + 1}">${i + 1}</span>` })}</button><b>${esc(g.title)}</b><div class="t4-a"><button class="ibtn sm" data-action="top4-mv" data-i="${i}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="Para a esquerda">${icon("back")}</button><button class="ibtn sm" data-action="top4-rm" data-i="${i}" aria-label="Tirar">${icon("x")}</button><button class="ibtn sm" data-action="top4-mv" data-i="${i}" data-d="1" ${i === 3 || !top[i + 1] ? "disabled" : ""} aria-label="Para a direita">${icon("chev")}</button></div></div>` : `<div class="t4-s"><button class="t4-c empty" data-action="top4-pick" data-i="${i}"><span class="pd-n">${i + 1}</span>${icon("plus")}<small>Escolher jogo</small></button><b>&nbsp;</b></div>`; }).join("")}</div>`;
+  } else if (tab === "titulos") {
+    const own = Object.fromEntries(titlesOf(me.id).map((t) => [t.id, t])), tags = Array.isArray(me.title_tags) ? me.title_tags : [];
+    const crowns = Object.keys(CROWN_INFO).map((t) => ({ id: "crown:" + t, label: t, crown: true, icon: "👑", how: `Lidere o grupo: ${CROWN_INFO[t]}.` }));
+    const earned = ACH.filter((a) => a[4] === "epica" || a[4] === "lendaria").map(([id, ic, name, desc, r]) => ({ id: "ach:" + id, label: name, icon: ic, rarity: r, how: desc }));
+    const tcard = (t) => { const has = own[t.id], feat = me.featured_title === t.id, tg = tags.includes(t.id);
+      return `<div class="tc ${has ? "has" : "locked"} ${t.crown ? "crown" : "r-" + t.rarity} ${feat ? "feat" : ""}"><span class="tc-i">${has ? (t.crown ? "👑" : t.icon) : "🔒"}</span><div class="tc-b"><b>${esc(t.label)}</b><span class="rar ${t.crown ? "r-crown" : "r-" + t.rarity}">${t.crown ? "Coroa" : RARITY[t.rarity][0]}</span><small>${esc(t.how)}</small></div>
+        ${has ? `<div class="tc-a"><button class="btn sm ${feat ? "primary" : ""}" data-action="title-feat" data-id="${t.id}">${feat ? `${icon("check")} Em destaque` : "Destacar"}</button><button class="btn sm ${tg ? "on" : ""}" data-action="title-tag" data-id="${t.id}">${tg ? `${icon("check")} Tag` : "+ Tag"}</button></div>` : ""}</div>`; };
+    body = `<p class="set-intro">O título <b>em destaque</b> aparece grande embaixo do seu nome; as <b>tags</b> (até 3) aparecem do lado. Coroas mudam de dono quando alguém passa você; títulos de conquistas Épicas e Lendárias são para sempre.</p>
+      <h3 class="set-h">Seus títulos <small>${Object.keys(own).length}</small></h3>${Object.keys(own).length ? `<div class="tcs">${[...crowns, ...earned].filter((t) => own[t.id]).map(tcard).join("")}</div>` : empty("Você ainda não tem títulos. Veja abaixo como ganhar.")}
+      <h3 class="set-h">Para conquistar</h3><div class="tcs">${[...crowns, ...earned].filter((t) => !own[t.id]).map(tcard).join("")}</div>`;
+  } else if (tab === "steam") {
+    body = `<div class="set-block">${steamImportBlock("steam-profile")}</div>`;
+  } else {
+    body = `${frow("Aplicativo", "Instale o site como app no celular.", installBtn() || `<span class="muted small">Já está instalado.</span>`)}
+      ${frow("Sessão", store.mode === "demo" ? "Modo demonstração." : "Sair desta conta neste aparelho.", `<button class="btn" data-action="logout">${store.mode === "demo" ? "Trocar de pessoa" : "Sair da conta"}</button>`)}`;
+  }
+  return `${pageHead("eu", "Editar perfil", "As mudanças de aparência, Top 4 e títulos são salvas na hora.")}
+    ${profilePreview(me)}
+    <div class="settings"><nav class="set-nav">${SET_TABS.map(([k, l, ic]) => `<button class="${tab === k ? "on" : ""}" data-action="set-tab" data-k="${k}">${icon(ic)}<span>${l}</span></button>`).join("")}</nav>
+      <div class="set-panel"><h2 class="set-title">${SET_TABS.find(([k]) => k === tab)[1]}</h2>${body}</div></div>`;
+}
+// escolher um jogo para o Top 4
+function openTop4Picker(i) {
+  ui.t4Slot = i; ui.t4Q = "";
+  $modal.innerHTML = `<div class="modal-bg" data-action="close-modal"></div><div class="modal wide" role="dialog" aria-modal="true">
+    <header class="modal-h"><div class="row-t"><h2>Escolher o ${i + 1}º do seu Top 4</h2><small class="muted">Jogos que você jogou, dos mais bem avaliados para os outros.</small></div><button class="ibtn" data-action="close-modal" aria-label="Fechar">${icon("x")}</button></header>
+    <div class="modal-b"><div class="search"><span class="search-i">${icon("search")}</span><input id="t4-q" type="search" placeholder="Buscar nos seus jogos…" autocomplete="off"></div><div id="t4-res" class="cgrid sm">${top4Options("")}</div></div></div>`;
+  document.getElementById("t4-q").focus();
+}
+function top4Options(q) {
+  const cur = Array.isArray(S.me.top_games) ? S.me.top_games : [];
+  const list = entriesBy(S.me.id).filter((e) => !WISH.includes(e.status)).map((e) => [e, gameById(e.game_id)]).filter(([, g]) => g && (!q || g.title.toLowerCase().includes(q.toLowerCase()))).sort(([a], [b]) => (b.rating ?? -1) - (a.rating ?? -1) || (+b.hours || 0) - (+a.hours || 0)).slice(0, 60);
+  return list.map(([e, g]) => `<button class="ccard pick ${cur.includes(g.id) ? "in" : ""}" data-action="top4-set" data-g="${g.id}">${cover(g, "", { link: false, inner: `${isRated(e) ? `<span class="cv-score">★ ${fmt(+e.rating)}</span>` : ""}${cur.includes(g.id) ? `<span class="cv-tag"><span class="pill st-zerado">No Top ${cur.indexOf(g.id) + 1}</span></span>` : ""}` })}<span class="cc-t">${esc(g.title)}</span></button>`).join("") || `<p class="muted">Nenhum jogo encontrado.</p>`;
+}
+async function saveTop4(arr) { const clean = arr.filter(Boolean); await act(() => store.updateMe({ top_games: clean.slice(0, 4) }), "Top 4 salvo"); }
 const steamImportBlock = (inputId) => store.mode !== "supabase" ? `<p class="muted">A importação da Steam funciona só no site online.</p>` : `
   <p class="muted small">Traga seus jogos e horas. Eles ficam só no seu perfil e em Meus jogos; para entrar nos dados do grupo, dê uma nota. O perfil da Steam precisa estar com <b>Detalhes dos jogos: Público</b>.</p>
   <div class="form"><label>Link do seu perfil da Steam<input id="${inputId}" placeholder="https://steamcommunity.com/id/seu-nome" value="${S.me.steam_id ? `https://steamcommunity.com/profiles/${esc(S.me.steam_id)}` : ""}"></label></div>
@@ -2091,7 +2120,15 @@ document.addEventListener("click", async (ev) => {
       setTimeout(() => { const post = document.getElementById("post-" + el.dataset.k.replace("|", "-")); post?.scrollIntoView({ block: "center" }); post?.classList.add("flash"); }, 120);
       return;
     }
-    case "clear-img": ui.draft = { ...(ui.draft || {}), [el.dataset.k]: null }; return render();
+    case "clear-img": return act(() => store.updateMe({ [el.dataset.k]: null }), "Removido");
+    case "set-tab": ui.setTab = el.dataset.k; return render();
+    case "set-me": return act(() => store.updateMe({ [el.dataset.k]: el.dataset.v || null }), "Salvo");
+    case "top4-pick": return openTop4Picker(+el.dataset.i);
+    case "top4-set": { const arr = (Array.isArray(S.me.top_games) ? S.me.top_games : []).filter((x) => x !== el.dataset.g); const i = Math.min(ui.t4Slot, arr.length); arr.splice(i, 0, el.dataset.g); closeModal(); return saveTop4(arr.slice(0, 4)); }
+    case "top4-rm": { const arr = (S.me.top_games || []).slice(); arr.splice(+el.dataset.i, 1); return saveTop4(arr); }
+    case "top4-mv": { const arr = (S.me.top_games || []).slice(), i = +el.dataset.i, j = i + +el.dataset.d; if (!arr[j]) return; [arr[i], arr[j]] = [arr[j], arr[i]]; return saveTop4(arr); }
+    case "title-feat": return act(() => store.updateMe({ featured_title: S.me.featured_title === id ? null : id }), S.me.featured_title === id ? "Destaque removido" : "Título em destaque");
+    case "title-tag": { const cur = Array.isArray(S.me.title_tags) ? S.me.title_tags : []; if (!cur.includes(id) && cur.length >= 3) { toast("No máximo 3 tags. Tire uma antes."); return; } return act(() => store.updateMe({ title_tags: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] }), "Tags atualizadas"); }
     case "want": { const e = myEntry(id); return act(() => store.saveEntry(id, { ...(e || {}), status: el.dataset.s || null }), el.dataset.s ? `Adicionado: ${STATUS[el.dataset.s].label}` : "Tirado da sua lista"); }
     case "import-steam": return importSteam(el);
     case "sync-steam": return syncSteamToLibrary();
@@ -2129,6 +2166,7 @@ document.addEventListener("input", (ev) => {
   const t = ev.target;
   if (t.id === "gsearch") return onSearchInput(t.value);
   if (t.id === "add-q") return onAddInput(t.value);
+  if (t.id === "t4-q") { document.getElementById("t4-res").innerHTML = top4Options(t.value); return; }
   if (t.id === "list-q") { ui.listQ = t.value; document.getElementById("list-res").innerHTML = listAddRows(ui.listTarget, t.value); return; }
   if (t.dataset.input) { ui[t.dataset.input] = t.value; ui.libLimit = 48; ui.focusQ = true; return render(); }
   if (t.matches("[data-slider]")) {
@@ -2157,8 +2195,7 @@ document.addEventListener("change", (ev) => {
     const kind = t.dataset.upload, isCover = kind === "cover";
     resizeImage(t.files?.[0], isCover ? 1200 : 256, isCover ? 400 : 256, isCover ? 0.62 : 0.82).then((url) => {
       if (kind === "avatar-onb") return act(() => store.updateMe({ avatar_url: url }), "Foto salva!").then(() => openOnboarding());
-      ui.draft = { ...(ui.draft || {}), [isCover ? "cover_url" : "avatar_url"]: url };
-      render(); toast("Imagem pronta. Clique em Salvar perfil.");
+      return act(() => store.updateMe({ [isCover ? "cover_url" : "avatar_url"]: url }), isCover ? "Capa atualizada" : "Foto atualizada");
     }).catch((e) => toast(e.message));
     return;
   }
@@ -2225,14 +2262,9 @@ document.addEventListener("submit", async (ev) => {
     case "comment": { const body = d.body.trim(); if (body) return act(() => store.addComment(id, body)); return; }
     case "profile":
       return act(() => store.updateMe({
-        name: d.name.trim() || S.me.name, bio: (d.bio || "").trim(), emoji: d.emoji || S.me.emoji, color: safeColor(d.color),
-        banner_game: d.banner_game || null, platforms: new FormData(f).getAll("platforms").join(", ") || null,
-        top_games: [...new Set(new FormData(f).getAll("top").filter(Boolean))].slice(0, 4),
-        ...(f.querySelector("[name=featured_title]") ? { featured_title: d.featured_title || null, title_tags: new FormData(f).getAll("title_tags").slice(0, 3) } : {}),
+        name: d.name.trim() || S.me.name, bio: (d.bio || "").trim(), platforms: new FormData(f).getAll("platforms").join(", ") || null,
         year_goal: Math.min(365, Math.max(1, Math.round(+d.year_goal || 12))),
-        ...(ui.draft && "avatar_url" in ui.draft ? { avatar_url: ui.draft.avatar_url } : {}),
-        ...(ui.draft && "cover_url" in ui.draft ? { cover_url: ui.draft.cover_url } : {}),
-      }).then(() => { ui.draft = null; }), "Perfil salvo");
+      }), "Perfil salvo");
   }
 });
 
