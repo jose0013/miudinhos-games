@@ -315,7 +315,7 @@ function render() {
     q?.focus(); q?.setSelectionRange(q.value.length, q.value.length);
   }
 }
-const footer = () => `<footer class="foot">${esc(CONFIG.groupName)} · feito pela galera${hasRawg() ? ` · dados de jogos: <a href="https://rawg.io" target="_blank" rel="noopener">RAWG</a>` : ""}</footer>`;
+const footer = () => `<footer class="foot">${esc(CONFIG.groupName)} · feito pela galera${hasRawg() ? ` · dados de jogos: <a href="https://rawg.io" target="_blank" rel="noopener">RAWG</a>` : ""} · <a href="privacidade.html">Privacidade</a></footer>`;
 
 /* ================= início ================= */
 function activityItems(limit = 12) {
