@@ -17,6 +17,7 @@ create table if not exists members (
   name text not null check (length(name) between 1 and 30),
   emoji text not null default '🎮',
   color text not null default '#8b5cf6',
+  bio text check (length(bio) <= 300),
   created_at timestamptz not null default now()
 );
 
@@ -27,6 +28,16 @@ create table if not exists games (
   platform text,
   genre text,
   cover_url text,
+  rawg_id int,
+  slug text,
+  released date,
+  metacritic int,
+  playtime int,
+  description text,
+  developers text,
+  background_url text,
+  screenshots jsonb not null default '[]',
+  stores jsonb not null default '[]',
   created_by uuid references members(id) on delete set null,
   created_at timestamptz not null default now()
 );
@@ -39,6 +50,7 @@ create table if not exists entries (
   status text check (status in ('jogando', 'zerado', 'largado', 'quero')),
   hours numeric check (hours >= 0),
   review text check (length(review) <= 2000),
+  favorite boolean not null default false,
   updated_at timestamptz not null default now(),
   primary key (game_id, user_id)
 );
@@ -51,6 +63,8 @@ create table if not exists comments (
   body text not null check (length(body) between 1 and 2000),
   created_at timestamptz not null default now()
 );
+
+create unique index if not exists games_rawg_id_key on games (rawg_id) where rawg_id is not null;
 
 -- A pessoa logada é do grupo?
 create or replace function public.is_member() returns boolean

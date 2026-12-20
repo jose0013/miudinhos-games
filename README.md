@@ -47,6 +47,17 @@ Em **Authentication → URL Configuration**:
 
 Pronto! Mande no grupo o link do site e o código de convite.
 
+## Busca de jogos (RAWG)
+A busca automática de jogos usa o RAWG, um banco de jogos gratuito:
+1. Crie uma conta em https://rawg.io e abra https://rawg.io/apidocs → **Get API Key**.
+2. Preencha o formulário (nome do site: Miudinhos Games; endereço: o do site) e copie a chave.
+3. Cole a chave em `config.js`, em `rawgKey`.
+
+Sem a chave, o site funciona, mas os jogos são adicionados à mão.
+
+## Atualizações do banco
+Quando o site ganhar recursos novos, pode vir um arquivo `supabase/atualizacao-N.sql`. Rode cada um uma vez no SQL Editor, em ordem.
+
 ## Trocar o código de convite
 No Supabase, abra **SQL Editor** e rode:
 ```sql

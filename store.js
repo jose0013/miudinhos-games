@@ -16,43 +16,44 @@ export async function createStore() {
 function seed() {
   const ago = (d) => new Date(Date.now() - d * 864e5).toISOString();
   const members = [
-    { id: "m1", name: "Lucas", emoji: "🐉", color: "#8b5cf6" },
+    { id: "m1", name: "Lucas", emoji: "🐉", color: "#8b5cf6", bio: "Fã de RPG e de zerar tudo no 100%." },
     { id: "m2", name: "Bia", emoji: "🦊", color: "#06b6d4" },
     { id: "m3", name: "Rafa", emoji: "👾", color: "#f43f5e" },
     { id: "m4", name: "Duda", emoji: "🍄", color: "#f59e0b" },
   ];
-  const G = (id, title, platform, genre, by, d) => ({ id, title, platform, genre, cover_url: "", created_by: by, created_at: ago(d) });
+  const G = (id, title, platform, genre, by, d, released, metacritic, playtime, developers) =>
+    ({ id, title, platform, genre, cover_url: "", created_by: by, created_at: ago(d), released, metacritic, playtime, developers, screenshots: [], stores: [] });
   const games = [
-    G("g1", "Hades", "PC", "Roguelike", "m1", 40),
-    G("g2", "Stardew Valley", "Switch", "Simulação", "m2", 38),
-    G("g3", "Elden Ring", "PlayStation 5", "RPG", "m3", 35),
-    G("g4", "It Takes Two", "PC", "Cooperativo", "m4", 30),
-    G("g5", "Hollow Knight", "Switch", "Metroidvania", "m2", 25),
-    G("g6", "Baldur's Gate 3", "PC", "RPG", "m1", 20),
-    G("g7", "Celeste", "PC", "Plataforma", "m3", 12),
-    G("g8", "Minecraft", "PC", "Sandbox", "m4", 8),
-    G("g9", "Lethal Company", "PC", "Cooperativo", "m3", 3),
+    G("g1", "Hades", "PC, Nintendo", "Ação, Indie, RPG", "m1", 40, "2020-09-17", 93, 22, "Supergiant Games"),
+    G("g2", "Stardew Valley", "PC, Nintendo", "Simulação, Indie", "m2", 38, "2016-02-26", 89, 40, "ConcernedApe"),
+    G("g3", "Elden Ring", "PC, PlayStation", "Ação, RPG", "m3", 35, "2022-02-25", 94, 60, "FromSoftware"),
+    G("g4", "It Takes Two", "PC, PlayStation, Xbox", "Aventura, Plataforma", "m4", 30, "2021-03-26", 88, 14, "Hazelight Studios"),
+    G("g5", "Hollow Knight", "PC, Nintendo", "Ação, Indie, Plataforma", "m2", 25, "2017-02-24", 87, 30, "Team Cherry"),
+    G("g6", "Baldur's Gate 3", "PC, PlayStation", "RPG, Estratégia", "m1", 20, "2023-08-03", 96, 75, "Larian Studios"),
+    G("g7", "Celeste", "PC, Nintendo", "Plataforma, Indie", "m3", 12, "2018-01-25", 92, 10, "Maddy Makes Games"),
+    G("g8", "Minecraft", "PC, Celular", "Aventura, Simulação", "m4", 8, "2011-11-18", 83, 50, "Mojang"),
+    G("g9", "Lethal Company", "PC", "Indie, Terror", "m3", 3, "2023-10-23", null, 12, "Zeekerss"),
   ];
   const E = (game_id, user_id, rating, status, hours, review, d) => ({ game_id, user_id, rating, status, hours, review, updated_at: ago(d) });
   const entries = [
-    E("g1", "m1", 9.5, "zerado", 60, "Melhor roguelike que já joguei. A trilha sonora é absurda.", 30),
+    E("g1", "m1", 9, "zerado", 60, "Melhor roguelike que já joguei. A trilha sonora é absurda.", 30),
     E("g1", "m2", 8, "zerado", 35, "", 28),
-    E("g1", "m3", 9, "jogando", 22, "", 5),
-    E("g2", "m2", 10, "jogando", 180, "Vício. Não consigo parar de plantar couve-flor.", 2),
-    E("g2", "m4", 7.5, "largado", 15, "Bonitinho mas cansei.", 20),
+    { ...E("g1", "m3", 9, "jogando", 22, "", 5), favorite: true },
+    { ...E("g2", "m2", 10, "jogando", 180, "Vício. Não consigo parar de plantar couve-flor.", 2), favorite: true },
+    E("g2", "m4", 7, "largado", 15, "Bonitinho mas cansei.", 20),
     E("g2", "m1", 6, "largado", 8, "", 33),
-    E("g3", "m3", 10, "zerado", 140, "Sofri, chorei, zerei. 10.", 15),
-    E("g3", "m1", 8.5, "jogando", 45, "", 4),
+    { ...E("g3", "m3", 10, "zerado", 140, "Sofri, chorei, zerei. 10.", 15), favorite: true },
+    E("g3", "m1", 8, "jogando", 45, "", 4),
     E("g3", "m4", 4, "largado", 6, "Muito difícil pra mim, desculpa galera.", 31),
     E("g4", "m4", 9, "zerado", 14, "Joguei com a Bia, perfeito pra dupla.", 26),
-    E("g4", "m2", 9.5, "zerado", 14, "", 26),
+    E("g4", "m2", 10, "zerado", 14, "", 26),
     E("g5", "m2", 9, "zerado", 50, "", 18),
     E("g5", "m3", 8, "jogando", 20, "", 6),
     E("g5", "m1", null, "quero", null, "", 10),
-    E("g6", "m1", 10, "jogando", 90, "Cada escolha importa. Jogo do ano fácil.", 1),
+    { ...E("g6", "m1", 10, "jogando", 90, "Cada escolha importa. Jogo do ano fácil.", 1), favorite: true },
     E("g6", "m3", null, "quero", null, "", 9),
     E("g6", "m4", null, "quero", null, "", 7),
-    E("g7", "m3", 8.5, "zerado", 12, "", 11),
+    E("g7", "m3", 9, "zerado", 12, "", 11),
     E("g7", "m4", null, "quero", null, "", 10),
     E("g8", "m4", 8, "jogando", 300, "", 3),
     E("g8", "m1", 7, "zerado", 120, "", 22),
@@ -72,7 +73,7 @@ function seed() {
 }
 
 function createLocalStore() {
-  const KEY = "clube-dados-v1";
+  const KEY = "miudinhos-dados-v2";
   const ME = "clube-me";
   let db;
   try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; }
@@ -117,7 +118,7 @@ function createLocalStore() {
 }
 
 export function isEmptyEntry(p) {
-  return p.rating == null && !p.status && p.hours == null && !(p.review || "").trim();
+  return p.rating == null && !p.status && p.hours == null && !(p.review || "").trim() && !p.favorite;
 }
 
 /* ---------------- Supabase (online) ---------------- */
@@ -152,7 +153,7 @@ async function createSupabaseStore() {
     async signOut() { await sb.auth.signOut(); },
     async loadAll() {
       const [members, games, entries, comments] = await Promise.all([
-        sb.from("members").select("id,name,emoji,color"),
+        sb.from("members").select("id,name,emoji,color,bio"),
         sb.from("games").select("*"),
         sb.from("entries").select("*"),
         sb.from("comments").select("*"),
