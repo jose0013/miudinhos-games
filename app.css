@@ -668,3 +668,7 @@ details.alt[open] summary { margin-bottom: 14px; }
 .post.flash { animation: flash 1.6s ease-out; }
 @keyframes flash { 0%, 30% { box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .post-b > .cv, .review > .cv, .feature > .cv { align-self: flex-start; }
+.whof { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.whof .chips { gap: 6px; }
+.whof .chip { height: 32px; padding: 0 12px; }
+.whof .chip .av { margin-left: -4px; }
