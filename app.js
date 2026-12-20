@@ -1530,7 +1530,6 @@ document.addEventListener("submit", async (ev) => {
       if (!d.status) {
         const err = f.querySelector("#status-err"); err.hidden = false;
         f.querySelector(".status-f").scrollIntoView({ block: "center", behavior: "smooth" });
-        toast("Escolha um status: Jogando, Zerado, Pausado…");
         return;
       }
       const cats = Object.fromEntries(CATS.map(([k]) => [k, +d[k] > 0 ? +d[k] : null]));
