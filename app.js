@@ -3,9 +3,9 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261220j";
-import { createStore } from "./store.js?v=20261220j";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261220j";
+import { CONFIG } from "./config.js?v=20261220k";
+import { createStore } from "./store.js?v=20261220k";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261220k";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -451,7 +451,7 @@ async function syncAchievements(force = false) {
         const e = myEntry(g.id);
         if (!isPlat(e)) {
           const lib = libGame(S.me.id, appid);
-          await store.saveEntry(g.id, { ...(e || {}), status: PLAYED.includes(e?.status) ? e.status : "zerado", hours: e?.hours ?? (lib ? Math.round(lib.playtime / 6) / 10 : null), platinum: true, platinum_on: (r.last_unlock || new Date().toISOString()).slice(0, 10) });
+          await store.saveEntry(g.id, { ...(e || {}), status: PLAYED.includes(e?.status) ? e.status : "zerado", hours: e?.hours ?? (lib ? Math.round(lib.playtime / 6) / 10 : null), platinum: true, platinum_on: (r.last_unlock || new Date().toISOString()).slice(0, 10), finished_on: e?.finished_on || (r.last_unlock || new Date().toISOString()).slice(0, 10) });
           plats++;
         }
       }
@@ -653,6 +653,7 @@ function viewMyDash() {
     ${card("Meus jogos mais bem avaliados", top.length ? `<div class="cgrid">${top.map(([e, g]) => coverCard(g, { value: +e.rating, sub: e.status ? STATUS[e.status].label : "" })).join("")}</div>` : empty("Avalie seus jogos para montar o seu top."), { ico: "star", link: `#/membro/${me.id}`, linkText: "Meu perfil" })}
     <div class="grid ${toRate.length ? "g-2" : ""}">
       ${toRate.length ? card("Falta avaliar", `<p class="muted small">Jogos que você zerou ou jogou bastante e ainda não deu nota. Só jogos avaliados entram nos dados do grupo.</p><div class="cgrid sm">${toRate.map((g) => `<article class="ccard">${cover(g)}<button class="btn sm" data-action="rate" data-id="${g.id}">${icon("star")} Avaliar</button></article>`).join("")}</div>`, { ico: "star" }) : ""}
+      ${platOf(S.me.id).length ? card("Minhas platinas", `<div class="shelf-g">${platOf(S.me.id).slice(0, 8).map((e) => { const g = gameById(e.game_id); return g ? `<div class="shelf-i">${cover(g, "plat-cv")}<small>${e.platinum_on ? fmtDate(e.platinum_on) : "&nbsp;"}</small></div>` : ""; }).join("")}</div>`, { ico: "trophy", cls: "gold-card", link: "#/meus/platinados", linkText: `Ver todas (${platOf(S.me.id).length})` }) : ""}
       ${almostThere() ? card("Quase lá: rumo à platina", `<div class="rows">${almostThere()}</div>`, { ico: "trophy", cls: "gold-card" }) : ""}
       ${card("Minha atividade recente", recent.length ? `<div class="rows">${recent.map((e) => { const g = gameById(e.game_id); return g ? `<a href="#/jogo/${g.id}" class="row">${cover(g, "c-xs", { link: false })}<span class="row-t"><b>${esc(g.title)}</b><small>${verb(e)} · ${ago(e.updated_at)}</small></span>${isRated(e) ? score(+e.rating) : pill(e.status)}</a>` : ""; }).join("")}</div>` : empty("Nada ainda."), { ico: "feed" })}
     </div>`;
@@ -674,19 +675,19 @@ function steamCta() {
 // Meus jogos (biblioteca pessoal: inclui o que veio da Steam)
 function viewMyGames(st) {
   const wishMode = st === "desejos" || WISH.includes(st);
-  const status = LIB_STATUS.includes(st) ? st : st === "avaliados" || st === "semdata" ? st : "";
+  const status = LIB_STATUS.includes(st) ? st : ["avaliados", "semdata", "platinados"].includes(st) ? st : "";
   const all = entriesBy(S.me.id).map((e) => [e, gameById(e.game_id)]).filter(([, g]) => g);
   const mine = all.filter(([e]) => WISH.includes(e.status) === wishMode);
   const noDate = all.filter(([e]) => e.status === "zerado" && !e.finished_on);
   const q = ui.q.trim().toLowerCase();
-  let list = mine.filter(([e, g]) => (!status || (status === "avaliados" ? isRated(e) : status === "semdata" ? e.status === "zerado" && !e.finished_on : e.status === status)) && (!q || g.title.toLowerCase().includes(q)) && (!ui.genre || genresOf(g).includes(ui.genre)));
+  let list = mine.filter(([e, g]) => (!status || (status === "avaliados" ? isRated(e) : status === "platinados" ? isPlat(e) : status === "semdata" ? e.status === "zerado" && !e.finished_on : e.status === status)) && (!q || g.title.toLowerCase().includes(q)) && (!ui.genre || genresOf(g).includes(ui.genre)));
   const sorters = { nota: ([a], [b]) => (b.rating ?? -1) - (a.rating ?? -1) || (+b.hours || 0) - (+a.hours || 0), horas: ([a], [b]) => (+b.hours || 0) - (+a.hours || 0), recente: ([a], [b]) => String(b.updated_at).localeCompare(String(a.updated_at)), nome: ([, a], [, b]) => a.title.localeCompare(b.title, "pt-BR") };
   list.sort(sorters[ui.sort] || sorters.nota);
   const count = (k) => mine.filter(([e]) => (k === "avaliados" ? isRated(e) : e.status === k)).length;
   const genres = [...new Set(mine.flatMap(([, g]) => genresOf(g)))].sort();
   const libN = all.filter(([e]) => !WISH.includes(e.status)).length, wishN = all.length - libN;
   const chipsList = wishMode ? [["desejos", `Todos (${mine.length})`], ...WISH.map((k) => [k, `${STATUS[k].label} (${count(k)})`])]
-    : [["", `Todos (${mine.length})`], ["avaliados", `Avaliados (${count("avaliados")})`], ...PLAYED.map((k) => [k, `${STATUS[k].label} (${count(k)})`])];
+    : [["", `Todos (${mine.length})`], ["avaliados", `Avaliados (${count("avaliados")})`], ...(all.some(([e]) => isPlat(e)) ? [["platinados", `🏆 Platinados (${all.filter(([e]) => isPlat(e)).length})`]] : []), ...PLAYED.map((k) => [k, `${STATUS[k].label} (${count(k)})`])];
   const cur = wishMode && !WISH.includes(st) ? "desejos" : status;
   return `${pageHead("eu", "Meus jogos", wishMode ? `${wishN} jogos que você quer jogar ou comprar` : `${libN} jogos na sua biblioteca · ${count("avaliados")} avaliados`, `<button class="btn primary" data-action="open-add">${icon("plus")} Adicionar jogo</button>`)}
     <div class="tabs"><a href="#/meus" class="tab ${wishMode ? "" : "on"}">Biblioteca<span class="tab-n">${libN}</span></a><a href="#/meus/desejos" class="tab ${wishMode ? "on" : ""}">Lista de desejos<span class="tab-n">${wishN}</span></a></div>
@@ -713,6 +714,11 @@ function viewMyStats() {
       ${card("Como eu avalio", cm.some(([, v]) => v != null) ? `<div class="means">${[...cm, ["Geral", avg(rs.map((e) => +e.rating))]].map(([l, v]) => `<div><b class="${scoreClass(v)}">${fmt(v)}</b><span>${l}</span></div>`).join("")}</div>${distBars(rs)}` : empty("Avalie jogos para ver."), { ico: "star" })}
       ${card(`Jogos que zerei em ${y}`, monthBars(es, y), { ico: "calendar" })}
       ${card("Onde eu jogo", platformBars(rs), { ico: "pad" })}
+      ${(() => { const pl = platOf(me.id); if (!pl.length) return ""; const py = pl.filter((e) => inYear(e.platinum_on, y)), diffs = pl.map((e) => +e.platinum_difficulty).filter(Boolean), hard = pl.filter((e) => e.platinum_difficulty).sort((a, b) => b.platinum_difficulty - a.platinum_difficulty)[0]; const byY = {}; pl.forEach((e) => { const k = String(e.platinum_on || "").slice(0, 4) || "sem data"; byY[k] = (byY[k] || 0) + 1; });
+        return card("Minhas platinas", `<div class="means"><div><b class="gold-t">${pl.length}</b><span>no total</span></div><div><b class="gold-t">${py.length}</b><span>em ${y}</span></div><div><b>${diffs.length ? fmt(avg(diffs)) + "/5" : "–"}</b><span>dificuldade média</span></div></div>
+          ${hard ? `<p class="muted small">Mais difícil: <b>${esc(gameById(hard.game_id)?.title || "")}</b> (${hard.platinum_difficulty}/5 · ${DIFF[hard.platinum_difficulty]})</p>` : ""}
+          ${Object.keys(byY).length > 1 ? hbars(Object.entries(byY).sort((a, b) => b[0].localeCompare(a[0])).map(([k, v]) => ({ label: k, v, c: "#f5b942" }))) : ""}
+          <div class="shelf-g">${pl.slice(0, 10).map((e) => cover(gameById(e.game_id), "c-sm plat-cv")).join("")}</div>`, { ico: "trophy", cls: "gold-card", link: "#/meus/platinados", linkText: "Ver todas" }); })()}
     </div>`;
 }
 const yearSelect = () => `<select data-change="year" aria-label="Ano">${yearsWithData().map((x) => `<option ${x === ui.year ? "selected" : ""}>${x}</option>`).join("")}</select>`;
@@ -737,7 +743,7 @@ function viewMyRetro() {
   ui.retroText = [`🎮 Minha retrospectiva ${y} (${me.name})`, `${done.length} zerados · ${ratedY.length} avaliados · ${fmtH(hoursY)}`, best ? `⭐ Meu jogo do ano: ${gameById(best.game_id)?.title} (${fmt(+best.rating)})` : "", platY.length ? `🏆 ${platY.length} ${platY.length === 1 ? "platina" : "platinas"}` : "", genre ? `🎯 Gênero do ano: ${genre[0]}` : ""].filter(Boolean).join("\n");
   if (!yearEntries.length) return head + empty(`Nada registrado em ${y}. Avalie jogos e marque as datas em que começou e zerou.`);
   return `${head}
-    <section class="wrap-panel">${tiles([["trophy", done.length, "jogos zerados", "gold"], ["star", ratedY.length, "jogos avaliados", "gold"], ["clock", fmtH(hoursY), "horas"], ["grid", genre ? esc(genre[0]) : "–", "gênero do ano"], ["calendar", busiest?.[1] ? busiest[0] : "–", "melhor mês"]])}</section>
+    <section class="wrap-panel">${tiles([["trophy", done.length, "jogos zerados", "gold"], ...(platY.length ? [["spark", platY.length, platY.length === 1 ? "platina" : "platinas", "gold"]] : []), ["star", ratedY.length, "jogos avaliados", "gold"], ["clock", fmtH(hoursY), "horas"], ["grid", genre ? esc(genre[0]) : "–", "gênero do ano"], ["calendar", busiest?.[1] ? busiest[0] : "–", "melhor mês"]])}</section>
     <div class="grid g-3">
       ${best ? card("Meu jogo do ano", `<div class="feature">${cover(gameById(best.game_id), "c-md")}<div><b class="feat-t">${esc(gameById(best.game_id).title)}</b><span class="big-score">★ ${fmt(+best.rating)}</span><span class="muted small">${vsGroup != null ? `média do grupo: ${fmt(vsGroup)}` : ""}</span></div></div>`, { ico: "trophy", cls: "gold-card" }) : ""}
       ${worst ? card("A maior decepção", `<div class="feature">${cover(gameById(worst.game_id), "c-md")}<div><b class="feat-t">${esc(gameById(worst.game_id).title)}</b><span class="big-score q-low">★ ${fmt(+worst.rating)}</span></div></div>`, { ico: "x" }) : ""}
