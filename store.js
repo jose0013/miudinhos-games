@@ -13,7 +13,7 @@ async function writeTolerant(run, row) {
   }
   return res;
 }
-import { CONFIG } from "./config.js?v=20261220y";
+import { CONFIG } from "./config.js?v=20261221a";
 
 const uid = () =>
   globalThis.crypto?.randomUUID?.() ??
@@ -139,11 +139,25 @@ function seed() {
     ach("m1", 1245620, 36, 42, 3, "Senhor Prístino", 7.5), ach("m1", 1145360, 27, 49, 2, "Amigo de Todos", 12.3, 2),
     ach("m1", 1086940, 41, 54, 1, "Honra", 2.1), ach("m4", 504230, 17, 32, 5, "Coração Carmesim", 14.8, 5), ach("m2", 413150, 20, 40, 8, "Lenda", 9.4),
   ];
-  return { members, games, entries, comments, entry_likes, entry_comments, entry_reactions, lists, list_items, steam_achievements };
+  const yy = new Date().getFullYear();
+  const goals = [
+    { id: "go1", created_by: "m2", scope: "grupo", kind: "zerar", mode: "juntos", target: 15, title: "Zerar 15 jogos juntos até o fim do ano", note: "Vale qualquer jogo, desde que zere de verdade!", start_on: `${yy}-01-01`, end_on: `${yy}-12-31`, created_at: ago(20) },
+    { id: "go2", created_by: "m3", scope: "grupo", kind: "jogo", mode: "cada", target: 1, game_id: "g3", title: "Todo mundo zerar Elden Ring", note: "", start_on: `${yy}-01-01`, end_on: `${yy}-12-31`, created_at: ago(6) },
+    { id: "go3", created_by: "m1", scope: "pessoal", kind: "genero", mode: "cada", target: 3, genre: "RPG", title: "Zerar 3 RPGs", note: "", start_on: `${yy}-01-01`, end_on: `${yy}-12-31`, created_at: ago(30) },
+  ];
+  const goal_members = [
+    ...["m1", "m2", "m3"].map((u) => ({ goal_id: "go1", user_id: u, status: "aceito", created_at: ago(20), responded_at: ago(19) })),
+    { goal_id: "go1", user_id: "m4", status: "convidado", invited_by: "m2", created_at: ago(20) },
+    { goal_id: "go2", user_id: "m3", status: "aceito", created_at: ago(6), responded_at: ago(6) },
+    { goal_id: "go2", user_id: "m1", status: "convidado", invited_by: "m3", created_at: ago(6) },
+    { goal_id: "go2", user_id: "m4", status: "aceito", invited_by: "m3", created_at: ago(6), responded_at: ago(5) },
+    { goal_id: "go3", user_id: "m1", status: "aceito", created_at: ago(30), responded_at: ago(30) },
+  ];
+  return { members, games, entries, comments, entry_likes, entry_comments, entry_reactions, lists, list_items, steam_achievements, goals, goal_members };
 }
 
 function createLocalStore() {
-  const KEY = "miudinhos-dados-v11";
+  const KEY = "miudinhos-dados-v12";
   const ME = "clube-me";
   let db;
   try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; }
@@ -160,7 +174,13 @@ function createLocalStore() {
     async loginOptions() { return db.members; },
     async signInAs(id) { setMe(id); },
     async signOut() { setMe(null); },
-    async loadAll() { return structuredClone({ steam_library: [], entry_likes: [], entry_comments: [], entry_reactions: [], lists: [], list_items: [], hasLists: true, steam_achievements: [], hasAchievements: true, events: [], hasEvents: true, ...db }); },
+    async loadAll() { return structuredClone({ steam_library: [], entry_likes: [], entry_comments: [], entry_reactions: [], lists: [], list_items: [], hasLists: true, steam_achievements: [], hasAchievements: true, events: [], hasEvents: true, goals: [], goal_members: [], hasGoals: true, ...db }); },
+    async createGoal(g, invitees = []) { const me = getMe(), goal = { id: uid(), created_by: me, created_at: now(), note: "", mode: "cada", start_on: now().slice(0, 10), ...g }; (db.goals ||= []).push(goal); (db.goal_members ||= []).push({ goal_id: goal.id, user_id: me, status: "aceito", invited_by: me, created_at: now(), responded_at: now() }, ...invitees.map((u) => ({ goal_id: goal.id, user_id: u, status: "convidado", invited_by: me, created_at: now() }))); save(); return goal; },
+    async inviteToGoal(goal_id, uids) { uids.forEach((u) => db.goal_members.push({ goal_id, user_id: u, status: "convidado", invited_by: getMe(), created_at: now() })); save(); },
+    async respondGoal(goal_id, status) { const r = db.goal_members.find((x) => x.goal_id === goal_id && x.user_id === getMe()); if (r) Object.assign(r, { status, responded_at: now() }); save(); },
+    async joinGoal(goal_id) { const me = getMe(); db.goal_members = (db.goal_members || []).filter((x) => !(x.goal_id === goal_id && x.user_id === me)); db.goal_members.push({ goal_id, user_id: me, status: "aceito", created_at: now(), responded_at: now() }); save(); },
+    async leaveGoal(goal_id) { db.goal_members = db.goal_members.filter((x) => !(x.goal_id === goal_id && x.user_id === getMe())); save(); },
+    async deleteGoal(id) { db.goals = db.goals.filter((g) => g.id !== id); db.goal_members = db.goal_members.filter((x) => x.goal_id !== id); save(); },
     async addEvents(rows) { db.events ||= []; const me = getMe(); rows.forEach((r) => { if (!db.events.some((e) => e.user_id === me && e.kind === r.kind && e.key === r.key)) db.events.unshift({ id: uid(), user_id: me, created_at: now(), data: {}, ...r }); }); save(); },
     async saveAchievements() {},
     async createList(l) { const x = { id: uid(), title: l.title, description: l.description || "", created_by: getMe(), created_at: now() }; (db.lists ||= []).push(x); save(); return x; },
@@ -261,7 +281,7 @@ async function createSupabaseStore() {
       ]).then((rs) => rs.map(ok));
       // a biblioteca da Steam vem à parte: se a tabela ainda não existir, o resto do site funciona
       // tabelas opcionais: se ainda não existirem, o resto do site funciona
-      const [lib, likes, fcomments, reactions, lists, listItems, achs, events] = await Promise.all([
+      const [lib, likes, fcomments, reactions, lists, listItems, achs, events, goals, goalMembers] = await Promise.all([
         sb.from("steam_library").select("user_id,appid,name,playtime,last_played").limit(20000),
         sb.from("entry_likes").select("*"),
         sb.from("entry_comments").select("*"),
@@ -270,10 +290,12 @@ async function createSupabaseStore() {
         sb.from("list_items").select("*"),
         sb.from("steam_achievements").select("*").limit(20000),
         sb.from("events").select("*").order("created_at", { ascending: false }).limit(500),
+        sb.from("goals").select("*"),
+        sb.from("goal_members").select("*"),
       ]);
       // sem a tabela de reações (antes da atualização 7), as curtidas antigas viram ❤️
       const rx = reactions.error ? (likes.error ? [] : likes.data.map((l) => ({ ...l, emoji: "❤️" }))) : reactions.data;
-      return { members, games, entries, comments, steam_library: lib.error ? [] : lib.data, entry_likes: likes.error ? [] : likes.data, entry_comments: fcomments.error ? [] : fcomments.data, entry_reactions: rx, hasReactions: !reactions.error, lists: lists.error ? [] : lists.data, list_items: listItems.error ? [] : listItems.data, hasLists: !lists.error, steam_achievements: achs.error ? [] : achs.data, hasAchievements: !achs.error, events: events.error ? [] : events.data, hasEvents: !events.error };
+      return { members, games, entries, comments, steam_library: lib.error ? [] : lib.data, entry_likes: likes.error ? [] : likes.data, entry_comments: fcomments.error ? [] : fcomments.data, entry_reactions: rx, hasReactions: !reactions.error, lists: lists.error ? [] : lists.data, list_items: listItems.error ? [] : listItems.data, hasLists: !lists.error, steam_achievements: achs.error ? [] : achs.data, hasAchievements: !achs.error, events: events.error ? [] : events.data, hasEvents: !events.error, goals: goals.error ? [] : goals.data, goal_members: goalMembers.error ? [] : goalMembers.data, hasGoals: !goals.error };
     },
     async addGame(g) { return ok(await sb.from("games").insert({ ...g, created_by: meId }).select().single()); },
     async updateGame(id, patch) { ok(await sb.from("games").update(patch).eq("id", id)); },
@@ -306,6 +328,17 @@ async function createSupabaseStore() {
     async deleteFeedComment(id) { ok(await sb.from("entry_comments").delete().eq("id", id)); },
     async deleteComment(id) { ok(await sb.from("comments").delete().eq("id", id)); },
     async updateMe(patch) { ok(await writeTolerant((row) => sb.from("members").update(row).eq("id", meId), patch)); },
+    // metas pessoais e do grupo
+    async createGoal(g, invitees = []) {
+      const goal = ok(await sb.from("goals").insert({ ...g, created_by: meId }).select().single());
+      ok(await sb.from("goal_members").insert([{ goal_id: goal.id, user_id: meId, status: "aceito", invited_by: meId, responded_at: now() }, ...invitees.map((u) => ({ goal_id: goal.id, user_id: u, status: "convidado", invited_by: meId }))]));
+      return goal;
+    },
+    async inviteToGoal(goal_id, uids) { if (uids.length) ok(await sb.from("goal_members").insert(uids.map((u) => ({ goal_id, user_id: u, status: "convidado", invited_by: meId })))); },
+    async respondGoal(goal_id, status) { ok(await sb.from("goal_members").update({ status, responded_at: now() }).eq("goal_id", goal_id).eq("user_id", meId)); },
+    async joinGoal(goal_id) { ok(await sb.from("goal_members").upsert({ goal_id, user_id: meId, status: "aceito", responded_at: now() })); },
+    async leaveGoal(goal_id) { ok(await sb.from("goal_members").delete().eq("goal_id", goal_id).eq("user_id", meId)); },
+    async deleteGoal(id) { ok(await sb.from("goals").delete().eq("id", id)); },
     // acontecimentos para o feed (conquista, coroa, desafio do mês, bingo); repetido é ignorado
     async addEvents(rows) { if (rows.length) ok(await sb.from("events").upsert(rows.map((r) => ({ ...r, user_id: meId })), { onConflict: "user_id,kind,key", ignoreDuplicates: true })); },
     // progresso de conquistas da Steam (as minhas)
