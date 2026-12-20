@@ -25,6 +25,7 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     if (body.action === "prices") return json(await prices(body.appids));
     if (body.action === "library") return json(await library(String(body.profile ?? "")));
+    if (body.action === "details") return json(await details(Number(body.appid)));
     return json({ error: "Ação desconhecida." }, 400);
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : String(e) }, 400);
@@ -50,6 +51,21 @@ async function prices(appids: unknown) {
     }
   }
   return { prices: out };
+}
+
+/* ---------- detalhes de um jogo na loja (Metacritic e descrição em português) ---------- */
+async function details(appid: number) {
+  if (!Number.isInteger(appid) || appid <= 0) throw new Error("Jogo inválido.");
+  const r = await fetch(`https://store.steampowered.com/api/appdetails?appids=${appid}&cc=br&l=portuguese`);
+  const x = r.ok ? (await r.json())?.[appid] : null;
+  if (!x?.success) return { none: true };
+  const d = x.data ?? {};
+  const strip = (h: string) => String(h ?? "").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&#39;/g, "'").trim();
+  return {
+    metacritic: d.metacritic?.score ?? null,
+    description: strip(d.about_the_game || d.detailed_description || d.short_description).slice(0, 4000),
+    developers: (d.developers ?? []).slice(0, 3).join(", "),
+  };
 }
 
 /* ---------- biblioteca de jogos de um perfil ---------- */
