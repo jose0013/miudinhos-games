@@ -3,9 +3,9 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261220c";
-import { createStore } from "./store.js?v=20261220c";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261220c";
+import { CONFIG } from "./config.js?v=20261220d";
+import { createStore } from "./store.js?v=20261220d";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261220d";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -17,6 +17,8 @@ const STATUS = {
   comprar: { label: "Quero comprar" },
 };
 const LIB_STATUS = Object.keys(STATUS);
+const PLAYED = ["jogando", "zerado", "pausado", "largado"]; // só jogos que você jogou podem ser avaliados
+const WISH = ["quero", "comprar"]; // lista de desejos: não é avaliação
 const CATS = [["rating_story", "História", "História"], ["rating_gameplay", "Diversão", "Diversão"], ["rating_graphics", "Beleza visual", "Visual"], ["rating_immersion", "Imersão", "Imersão"], ["rating_content", "Conteúdo", "Conteúdo"]];
 const PLATFORM_OPTS = ["PC", "PlayStation", "Xbox", "Nintendo Switch", "Celular"];
 const EMOJIS = ["🎮", "🐉", "🦊", "👾", "🍄", "🐸", "🤖", "🧙", "🐱", "🐼", "👻", "🔥", "⚡", "🌵", "🍕", "🦖", "🐙", "🦄", "💀", "🥷"];
@@ -1071,8 +1073,8 @@ function viewGame(id) {
           ${g.metacritic ? `<div class="gs"><span>Metacritic</span><b>${g.metacritic}</b><small>&nbsp;</small></div>` : ""}
         </div>
         <div class="ghead-a">
-          <button class="btn primary" data-action="rate" data-id="${g.id}">${icon("star")} ${isRated(mine) || mine.status ? "Editar minha avaliação" : "Avaliar"}</button>
-          ${!mine.status ? `<button class="btn" data-action="want" data-id="${g.id}" data-s="quero">${icon("plus")} Quero jogar</button><button class="btn" data-action="want" data-id="${g.id}" data-s="comprar">${icon("cart")} Quero comprar</button>` : ""}
+          <button class="btn primary" data-action="rate" data-id="${g.id}">${icon("star")} ${isRated(mine) || PLAYED.includes(mine.status) ? "Editar minha avaliação" : "Já joguei · avaliar"}</button>
+          ${PLAYED.includes(mine.status) ? "" : [["quero", "Quero jogar", "plus"], ["comprar", "Quero comprar", "cart"]].map(([k, l, ic]) => mine.status === k ? `<button class="btn on" data-action="want" data-id="${g.id}" data-s="" title="Tirar da lista de desejos">${icon("check")} ${l}</button>` : `<button class="btn" data-action="want" data-id="${g.id}" data-s="${k}">${icon(ic)} ${l}</button>`).join("")}
           ${steamId(g) ? `<a class="btn" href="https://store.steampowered.com/app/${steamId(g)}/" target="_blank" rel="noopener">${icon("steam")} Steam ${priceTag(steamId(g))}</a>` : ""}
         </div>
       </div>
@@ -1106,7 +1108,7 @@ function openRateModal(gid) {
     <div class="modal rate" role="dialog" aria-modal="true" aria-labelledby="rate-t">
       <header class="modal-h">${cover(g, "c-xs", { link: false })}<div class="row-t"><h2 id="rate-t">${esc(g.title)}</h2><small class="muted">Sua avaliação</small></div><button class="ibtn" data-action="close-modal" aria-label="Fechar">${icon("x")}</button></header>
       <form data-form="entry" data-id="${g.id}" class="modal-b form">
-        <fieldset class="status-f"><legend>Status <small class="muted">· obrigatório</small></legend><div class="chips">${Object.entries(STATUS).map(([k, s]) => `<label class="chip"><input type="radio" class="sr" name="status" value="${k}" ${mine.status === k ? "checked" : ""} data-status><i class="dot st-${k}"></i>${s.label}</label>`).join("")}</div><p class="field-err" id="status-err" hidden>${icon("x")} Escolha um status para salvar.</p></fieldset>
+        <fieldset class="status-f"><legend>Como foi com esse jogo? <small class="muted">· obrigatório</small></legend>${WISH.includes(mine.status) ? `<p class="muted small">Ele está na sua lista de desejos (${STATUS[mine.status].label}). Ao salvar a avaliação, ele sai da lista.</p>` : ""}<div class="chips">${PLAYED.map((k) => [k, STATUS[k]]).map(([k, s]) => `<label class="chip"><input type="radio" class="sr" name="status" value="${k}" ${mine.status === k ? "checked" : ""} data-status><i class="dot st-${k}"></i>${s.label}</label>`).join("")}</div><p class="field-err" id="status-err" hidden>${icon("x")} Escolha um status para salvar.</p></fieldset>
         <fieldset><legend>Nota <small class="muted">· a nota final é a média dos critérios que você der</small></legend>
           <div class="sliders">${CATS.map(([k, l]) => sliderRow(k, l, mine[k] ?? legacy)).join("")}</div>
           <div class="overall"><span>Minha nota</span><b data-overall class="score lg ${scoreClass(mine.rating)}">${fmt(mine.rating)}</b>

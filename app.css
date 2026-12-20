@@ -676,3 +676,4 @@ details.alt[open] summary { margin-bottom: 14px; }
 .field-err .ico { width: 14px; height: 14px; }
 .status-f:has(.field-err:not([hidden])) .chip { border-color: rgba(239,68,68,.55); }
 .btn.danger-t { color: #fca5a5; }
+.btn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
