@@ -3,9 +3,9 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261221j";
-import { createStore } from "./store.js?v=20261221j";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261221j";
+import { CONFIG } from "./config.js?v=20261221k";
+import { createStore } from "./store.js?v=20261221k";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261221k";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -695,7 +695,7 @@ function renderShell() {
   document.body.classList.add("app");
   $top.innerHTML = `
     <aside class="side">
-      <a href="#/" class="brand"><span class="brand-ico">${icon("pad")}</span><span class="brand-t"><b>${esc(CONFIG.groupName)}</b><small>nosso clube de jogos</small></span></a>
+      <a href="#/me" class="brand" title="Meu perfil"><span class="brand-ico">${icon("pad")}</span><span class="brand-t"><b>${esc(CONFIG.groupName)}</b><small>nosso clube de jogos</small></span></a>
       <nav class="nav">
         <span class="nav-sec s-eu">Eu</span>${NAV_EU.map((n) => navLink(n, "n-eu")).join("")}
         <span class="nav-sec s-grupo">Grupo</span>${NAV_GRUPO.map((n) => navLink(n, "n-grupo")).join("")}
@@ -703,7 +703,7 @@ function renderShell() {
       </nav>
     </aside>
     <header class="top">
-      <a href="#/" class="brand top-brand"><span class="brand-ico">${icon("pad")}</span></a>
+      <a href="#/me" class="brand top-brand" title="Meu perfil"><span class="brand-ico">${icon("pad")}</span></a>
       <div class="search"><span class="search-i">${icon("search")}</span><input id="gsearch" type="search" placeholder="Buscar jogos, amigos…" autocomplete="off" aria-label="Buscar jogos e amigos"><div id="gresults" class="float" hidden></div></div>
       <div class="top-r">
         <button class="ibtn accent" data-action="open-add" title="Adicionar jogo" aria-label="Adicionar jogo">${icon("plus")}</button>
