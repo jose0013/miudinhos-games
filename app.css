@@ -829,3 +829,8 @@ body.app .side:hover::-webkit-scrollbar-thumb { background: #3a3256; background-
 .split2 .means { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; } .split2 .means > div { padding: 12px 4px; } .split2 .means span { font-size: .7rem; }
 @media (max-width: 600px) { .split2 .means { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .split2 .means > div:last-child { background: var(--accent-soft); }
+.pd-n.r1 { background: var(--gold); color: #2a1d00; } .pd-n.r2 { background: #cbd5e1; color: #1e293b; } .pd-n.r3 { background: #d08a4f; color: #2a1405; }
+.ccard .pd-n { position: absolute; left: 6px; top: 6px; }
+.phead-a .label { margin-right: 2px; }
+.phead-a .sel-sm { height: 36px; font-size: .84rem; }
+@media (max-width: 720px) { .card-h:has(.sel-sm) h2 { flex-basis: 100%; } .card-h .sel-sm { margin-left: 0; } }
