@@ -3,9 +3,9 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261220h";
-import { createStore } from "./store.js?v=20261220h";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261220h";
+import { CONFIG } from "./config.js?v=20261220i";
+import { createStore } from "./store.js?v=20261220i";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261220i";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -371,8 +371,6 @@ function setupScrollers() {
     if (el.dataset.drag) return;
     el.dataset.drag = "1";
     el.addEventListener("scroll", () => scrollFade(el), { passive: true });
-    // rodinha do mouse vira rolagem para o lado
-    el.addEventListener("wheel", (ev) => { if (el.scrollWidth > el.clientWidth && Math.abs(ev.deltaY) > Math.abs(ev.deltaX)) { el.scrollLeft += ev.deltaY; ev.preventDefault(); } }, { passive: false });
     el.addEventListener("pointerdown", (ev) => { if (ev.pointerType !== "mouse" || ev.button !== 0) return; drag = { el, x0: ev.clientX, s0: el.scrollLeft, moved: false }; });
   });
   // a aba escolhida sempre aparece inteira
