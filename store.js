@@ -13,7 +13,7 @@ async function writeTolerant(run, row) {
   }
   return res;
 }
-import { CONFIG } from "./config.js?v=20261221e";
+import { CONFIG } from "./config.js?v=20261221f";
 
 const uid = () =>
   globalThis.crypto?.randomUUID?.() ??
@@ -179,6 +179,7 @@ function createLocalStore() {
     async inviteToGoal(goal_id, uids) { uids.forEach((u) => db.goal_members.push({ goal_id, user_id: u, status: "convidado", invited_by: getMe(), created_at: now() })); save(); },
     async respondGoal(goal_id, status) { const r = db.goal_members.find((x) => x.goal_id === goal_id && x.user_id === getMe()); if (r) Object.assign(r, { status, responded_at: now() }); save(); },
     async joinGoal(goal_id) { const me = getMe(); db.goal_members = (db.goal_members || []).filter((x) => !(x.goal_id === goal_id && x.user_id === me)); db.goal_members.push({ goal_id, user_id: me, status: "aceito", created_at: now(), responded_at: now() }); save(); },
+    async goalProgress(goal_id, n) { const r = db.goal_members.find((x) => x.goal_id === goal_id && x.user_id === getMe()); if (r) r.progress = n; save(); },
     async leaveGoal(goal_id) { db.goal_members = db.goal_members.filter((x) => !(x.goal_id === goal_id && x.user_id === getMe())); save(); },
     async deleteGoal(id) { db.goals = db.goals.filter((g) => g.id !== id); db.goal_members = db.goal_members.filter((x) => x.goal_id !== id); save(); },
     async addEvents(rows) { db.events ||= []; const me = getMe(); rows.forEach((r) => { if (!db.events.some((e) => e.user_id === me && e.kind === r.kind && e.key === r.key)) db.events.unshift({ id: uid(), user_id: me, created_at: now(), data: {}, ...r }); }); save(); },
@@ -337,6 +338,7 @@ async function createSupabaseStore() {
     async inviteToGoal(goal_id, uids) { if (uids.length) ok(await sb.from("goal_members").insert(uids.map((u) => ({ goal_id, user_id: u, status: "convidado", invited_by: meId })))); },
     async respondGoal(goal_id, status) { ok(await sb.from("goal_members").update({ status, responded_at: now() }).eq("goal_id", goal_id).eq("user_id", meId)); },
     async joinGoal(goal_id) { ok(await sb.from("goal_members").upsert({ goal_id, user_id: meId, status: "aceito", responded_at: now() })); },
+    async goalProgress(goal_id, n) { ok(await sb.from("goal_members").update({ progress: n }).eq("goal_id", goal_id).eq("user_id", meId)); },
     async leaveGoal(goal_id) { ok(await sb.from("goal_members").delete().eq("goal_id", goal_id).eq("user_id", meId)); },
     async deleteGoal(id) { ok(await sb.from("goals").delete().eq("id", id)); },
     // acontecimentos para o feed (conquista, coroa, desafio do mês, bingo); repetido é ignorado

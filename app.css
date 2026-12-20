@@ -1255,3 +1255,11 @@ a.t4-slot:hover { border-color: var(--accent); color: var(--accent-2); }
   .tabs { flex-wrap: wrap; overflow: visible; -webkit-mask-image: none !important; mask-image: none !important; }
   .tab { flex: 1 1 auto; justify-content: center; padding: 0 10px; }
 }
+.segtabs.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.goal-form .g-free { display: none; margin: -4px 0 0; }
+.goal-form:has(select[name=kind] option[value=livre]:checked) .g-free { display: block; }
+.g-step { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; padding: 4px 6px; border-radius: 10px; background: var(--panel-2); }
+.g-step b { min-width: 22px; text-align: center; font: 800 1rem var(--head); }
+.g-step small { color: var(--muted); font-size: .74rem; padding-right: 4px; }
+.g-step .ibtn { font-size: 1.05rem; font-weight: 700; }
+.goals2 { align-items: start; }

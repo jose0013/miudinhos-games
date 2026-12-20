@@ -3,9 +3,9 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261221e";
-import { createStore } from "./store.js?v=20261221e";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261221e";
+import { CONFIG } from "./config.js?v=20261221f";
+import { createStore } from "./store.js?v=20261221f";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261221f";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -66,7 +66,7 @@ let S = { me: null, members: [], games: [], entries: [], comments: [], steam_lib
 const ui = {
   listQ: "",
   actMetric: "avaliados", achAll: false, tipsAll: false,
-  rankYear: "", myRankYear: "", statsYear: "", chTab: "bingo", chWho: "",
+  rankYear: "", myRankYear: "", statsYear: "", chTab: "conquistas", chWho: "",
   q: "", genre: "", platform: "", sort: "nota", libLimit: 48, feedTab: "", feedLimit: 20, openThreads: new Set(), reactPick: null,
   rankTab: "jogos", rankCat: "rating", rankSel: null, rankMetric: "media", profTab: "geral", gameTab: "geral", listTab: "desejados",
   year: String(new Date().getFullYear()), range: "12", cmpA: null, cmpB: null, addAs: "", draft: null, descOpen: false, libAll: false,
@@ -378,10 +378,8 @@ const ACH = [
   ["perfeccionista", "💯", "Perfeccionista", "Dê 10 em todos os critérios de um jogo.", "epica", 0, (c) => cnt(c.rs.filter((e) => CATS.every(([k]) => +e[k] === 10)), 1)],
   ["sintonia", "🤝", "Em sintonia", "Dê exatamente a mesma nota que um amigo em 5 jogos.", "epica", 0, (c) => cnt(c.rs.filter((e) => othersRated(e, c.uid).some((o) => +o.rating === +e.rating)), 5)],
   ["constancia", "📆", "Constância", "Zere jogos em 6 meses diferentes do mesmo ano.", "epica", 0, (c) => { const by = {}; c.zer.forEach((e) => (by[zDate(e).slice(0, 4)] ||= new Set()).add(zDate(e).slice(5, 7))); const b = Math.max(0, ...Object.values(by).map((x) => x.size)); return { cur: b, target: 6, ok: b >= 6 }; }],
-  ["bingo", "🎯", "Bingo!", "Feche uma linha do bingo de algum ano.", "epica", 0, (c) => { const b = Math.max(0, ...yearsWithData().map((y) => bingoOf(c.uid, y).lines)); return { cur: Math.min(b, 1), target: 1, ok: b >= 1 }; }],
   ["lenda-platinas", "🌟", "Lenda das Platinas", "Platine 15 jogos.", "lendaria", 0, (c) => cnt(c.plats, 15, (e) => e.platinum_on)],
   ["enciclopedia", "📖", "Enciclopédia", "Avalie 100 jogos.", "lendaria", 0, (c) => cnt(c.rs, 100)],
-  ["cartela", "🎉", "Cartela cheia", "Complete o bingo inteiro de um ano.", "lendaria", 0, (c) => { const b = Math.max(0, ...yearsWithData().map((y) => bingoOf(c.uid, y).done)); return { cur: b, target: 24, ok: b >= 24 }; }],
   ["opiniao", "🔥", "Opinião própria", "Dê uma nota 4 pontos longe da média do grupo.", "rara", 1, (c) => cnt(c.rs.filter((e) => { const o = othersRated(e, c.uid); return o.length >= 2 && Math.abs(+e.rating - avg(o.map((x) => +x.rating))) >= 4; }), 1)],
   ["desapego", "🗑️", "Desapego", "Abandone 5 jogos.", "rara", 1, (c) => cnt(c.aband, 5, (e) => e.updated_at)],
   ["sem-piedade", "🥶", "Sem piedade", "Dê nota 3 ou menos a um jogo.", "rara", 1, (c) => cnt(c.rs.filter((e) => +e.rating <= 3), 1)],
@@ -431,49 +429,6 @@ function shownTitles(m) {
   return { featured, tags, all };
 }
 const titleTag = (t) => `<a href="#/desafios" data-action="ch-tab" data-k="titulos" class="tag ${t.crown ? "crown" : "earned r-" + t.rarity}" data-tip="${esc(t.desc)}">${t.crown ? "👑" : t.icon} ${esc(t.label)}</a>`;
-
-/* ---------- bingo do ano ---------- */
-function seeded(n, seed) { let x = seed; const r = () => ((x = (x * 9301 + 49297) % 233280) / 233280); const a = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-const BINGO = [
-  ["Zerar um jogo Indie", (b) => b.zy.some((e) => b.gen(e, "Indie"))],
-  ["Zerar um RPG", (b) => b.zy.some((e) => b.gen(e, "RPG"))],
-  ["Avaliar um jogo de Estratégia", (b) => b.ry.some((e) => b.gen(e, "Estratégia"))],
-  ["Avaliar Corrida ou Esporte", (b) => b.ry.some((e) => b.gen(e, "Corrida") || b.gen(e, "Esporte"))],
-  ["Avaliar um jogo de Puzzle", (b) => b.ry.some((e) => b.gen(e, "Puzzle"))],
-  ["Avaliar um jogo de Plataforma", (b) => b.ry.some((e) => b.gen(e, "Plataforma"))],
-  ["Avaliar um jogo de Tiro", (b) => b.ry.some((e) => b.gen(e, "Tiro"))],
-  ["Avaliar um jogo de Simulação", (b) => b.ry.some((e) => b.gen(e, "Simulação"))],
-  ["Zerar um jogo de 50 h ou mais", (b) => b.zy.some((e) => +e.hours >= 50)],
-  ["Zerar um jogo em menos de 10 h", (b) => b.zy.some((e) => +e.hours > 0 && +e.hours < 10)],
-  ["Jogo lançado antes de 2010", (b) => b.ry.some((e) => relY(e) && relY(e) < 2010)],
-  ["Jogo lançado no próprio ano", (b) => b.ry.some((e) => String(relY(e)) === b.y)],
-  ["Dar uma nota 10", (b) => b.ry.some((e) => +e.rating >= 10)],
-  ["Dar uma nota abaixo de 5", (b) => b.ry.some((e) => +e.rating < 5)],
-  ["Escrever uma review", (b) => b.ry.some((e) => (e.review || "").trim())],
-  ["Platinar um jogo", (b) => b.c.plats.some((e) => inYear(e.platinum_on, b.y))],
-  ["Zerar um desejo de um amigo", (b) => b.zy.some((e) => S.entries.some((o) => o.game_id === e.game_id && o.user_id !== b.c.uid && WISH.includes(o.status)))],
-  ["Avaliar o mesmo jogo que um amigo", (b) => b.ry.some((e) => othersRated(e, b.c.uid).length)],
-  ["Dar a mesma nota que um amigo", (b) => b.ry.some((e) => othersRated(e, b.c.uid).some((o) => +o.rating === +e.rating))],
-  ["Abandonar um jogo", (b) => b.c.aband.some((e) => inYear(e.updated_at, b.y))],
-  ["Zerar 2 jogos no mesmo mês", (b) => { const by = {}; b.zy.forEach((e) => { const k = zDate(e).slice(0, 7); by[k] = (by[k] || 0) + 1; }); return Object.values(by).some((v) => v >= 2); }],
-  ["Colocar um jogo numa lista", (b) => b.c.listed.some((i) => inYear(i.created_at, b.y))],
-  ["Jogo com Metacritic 90+", (b) => b.ry.some((e) => +gameById(e.game_id)?.metacritic >= 90)],
-  ["Jogo com Metacritic abaixo de 75", (b) => b.ry.some((e) => { const mc = +gameById(e.game_id)?.metacritic; return mc && mc < 75; })],
-];
-const BINGO_LINES = [...[0, 1, 2, 3, 4].map((r) => [0, 1, 2, 3, 4].map((c) => r * 5 + c)), ...[0, 1, 2, 3, 4].map((c) => [0, 1, 2, 3, 4].map((r) => r * 5 + c)), [0, 6, 12, 18, 24], [4, 8, 12, 16, 20]];
-let bingoCache = { S: null, m: new Map() };
-function bingoOf(uid, y) {
-  if (bingoCache.S !== S) bingoCache = { S, m: new Map() };
-  const key = uid + y; if (bingoCache.m.has(key)) return bingoCache.m.get(key);
-  const c = ctxOf(uid);
-  const b = { c, y, ry: c.rs.filter((e) => inYear(e.updated_at, y)), zy: c.zer.filter((e) => inYear(zDate(e), y)), gen: (e, g) => genresOf(gameById(e.game_id)).includes(g) };
-  const order = seeded(24, +y || 1);
-  const cells = order.map((i) => ({ label: BINGO[i][0], ok: !!BINGO[i][1](b) }));
-  cells.splice(12, 0, { label: "Casa livre", ok: true, free: true });
-  const lines = BINGO_LINES.filter((l) => l.every((i) => cells[i].ok));
-  const res = { cells, lines: lines.length, lineCells: new Set(lines.flat()), done: cells.filter((x) => x.ok && !x.free).length };
-  bingoCache.m.set(key, res); return res;
-}
 
 /* ---------- desafio do mês (muda sozinho todo mês) ---------- */
 function monthData(ym) {
@@ -526,14 +481,11 @@ async function syncEvents() {
     (S.goals || []).filter((g) => (g.scope === "grupo" ? isIn(g) : g.created_by === me) && goalProgress(g).done && !S.events.some((e) => e.kind === "goal" && e.key === g.id)).forEach((g) => rows.push({ kind: "goal", key: g.id, data: { title: g.title, scope: g.scope, backfill: first } }));
     const mo = monthlyNow();
     if (mo.done && !S.events.some((e) => e.kind === "monthly" && e.key === mo.ym)) rows.push({ kind: "monthly", key: mo.ym, data: { title: mo.title, icon: mo.icon } });
-    const y = String(new Date().getFullYear()), b = bingoOf(me, y);
-    if (b.lines && !has("bingo", `${y}:linha`)) rows.push({ kind: "bingo", key: `${y}:linha`, data: { year: y, backfill: first } });
-    if (b.done >= 24 && !has("bingo", `${y}:cheia`)) rows.push({ kind: "bingo", key: `${y}:cheia`, data: { year: y } });
     if (rows.length) { await store.addEvents(rows); await refresh(); store.ping?.(); }
   } catch (e) { console.warn("Eventos:", e.message); }
   evBusy = false;
 }
-const eventItems = () => (S.events || []).filter((e) => !e.data?.backfill && whoOk(e)).map((e) => ({ t: e.created_at, ev: e }));
+const eventItems = () => (S.events || []).filter((e) => e.kind !== "bingo" && !e.data?.backfill && whoOk(e)).map((e) => ({ t: e.created_at, ev: e }));
 function eventPost(ev) {
   const m = member(ev.user_id), d = ev.data || {};
   let txt = "", icon0 = d.icon || "🏅", sub = "";
@@ -541,7 +493,6 @@ function eventPost(ev) {
   else if (ev.kind === "crown") { txt = `tomou a coroa de <b>${esc(d.title)}</b>${d.from ? ` de ${esc(member(d.from).name)}` : ""} 👑`; sub = esc(CROWN_INFO[d.title] ? `Coroa de ${CROWN_INFO[d.title]}.` : ""); icon0 = "👑"; }
   else if (ev.kind === "goal") { txt = d.scope === "grupo" ? `comemorou: o grupo cumpriu a meta <b>${esc(d.title)}</b> 🎯` : `cumpriu a meta <b>${esc(d.title)}</b> 🎯`; icon0 = "🎯"; }
   else if (ev.kind === "monthly") { txt = `viu o grupo completar o desafio do mês: <b>${esc(d.title)}</b> 🎉`; }
-  else if (ev.kind === "bingo") { txt = ev.key.endsWith("cheia") ? `completou a cartela inteira do bingo de ${esc(d.year)}! 🎉` : `fechou uma linha do bingo de ${esc(d.year)}!`; icon0 = "🎯"; }
   return `<article class="post mini ev"><header class="post-h"><span class="ev-ico">${icon0}</span><p>${memberLink(m)} ${txt}<small>${ago(ev.created_at)}</small>${sub ? `<span class="ev-sub">${sub}</span>` : ""}</p>${avatar(m, "sm")}</header></article>`;
 }
 
@@ -562,30 +513,23 @@ function achBoard(uid) {
     ${RAR_ORDER.map((r) => { const l = list.filter((a) => a.rarity === r); return l.length ? `<section class="ach-sec"><h3><span class="rar r-${r}">${RARITY[r][0]}</span><small>${l.filter((a) => a.ok).length}/${l.length} · ${RARITY[r][1]} XP cada</small></h3><div class="ach-grid2">${l.sort((x, y) => y.ok - x.ok).map((a) => achCard(a, uid === S.me.id)).join("")}</div></section>` : ""; }).join("")}`;
 }
 const personPick = (key) => `<div class="chips">${S.members.map((m) => `<button class="chip ${(ui[key] || S.me.id) === m.id ? "on" : ""}" data-action="pick" data-k="${key}" data-id="${m.id}">${avatar(m, "xs")}${esc(m.id === S.me.id ? "Eu" : m.name)}</button>`).join("")}</div>`;
-const CH_TABS = [["bingo", "🎯", "Bingo do ano"], ["conquistas", "🏅", "Conquistas"], ["titulos", "👑", "Títulos e coroas"]];
+const CH_TABS = [["conquistas", "🏅", "Conquistas"], ["titulos", "👑", "Títulos e coroas"]];
 function viewChallenges() {
-  const y = String(new Date().getFullYear()), mo = monthlyNow(), tab = CH_TABS.some(([k]) => k === ui.chTab) ? ui.chTab : "bingo";
+  const y = String(new Date().getFullYear()), mo = monthlyNow(), tab = CH_TABS.some(([k]) => k === ui.chTab) ? ui.chTab : "conquistas";
   const who = S.members.find((m) => m.id === ui.chWho) || S.me;
   let body = "";
-  if (tab === "bingo") {
-    const b = bingoOf(who.id, y);
-    body = `<div class="bingo-wrap"><div class="bingo">${b.cells.map((c, i) => `<div class="bc ${c.ok ? "ok" : ""} ${c.free ? "free" : ""} ${b.lineCells.has(i) ? "line" : ""}">${c.free ? "⭐" : c.ok ? "✓" : ""}<span>${esc(c.label)}</span></div>`).join("")}</div>
-      <aside class="bingo-side"><div class="bingo-n"><b>${b.done}<small>/24</small></b><span>casas marcadas</span></div><div class="bingo-n"><b>${b.lines}<small>/12</small></b><span>${b.lines === 1 ? "linha fechada" : "linhas fechadas"}</span></div>
-        <p class="muted small">As casas se marcam sozinhas com as avaliações de ${y}: gêneros, horas, datas, notas, platinas, listas… Feche uma linha (horizontal, vertical ou diagonal) para ganhar a conquista épica <b>Bingo!</b> e a cartela inteira para a lendária <b>Cartela cheia</b>.</p>
-        <div class="bingo-rank">${S.members.map((m) => ({ m, b: bingoOf(m.id, y) })).sort((a, c) => c.b.done - a.b.done).map(({ m, b: bb }) => `<button class="row" data-action="pick" data-k="chWho" data-id="${m.id}">${avatar(m, "xs")}<span class="row-t"><b>${esc(m.name)}</b></span><small>${bb.done}/24 · ${bb.lines} ${bb.lines === 1 ? "linha" : "linhas"}</small></button>`).join("")}</div></aside></div>`;
-    body = `${personPick("chWho")}${card(`Bingo de ${y} · ${esc(who.name)}`, body, { ico: "target" })}`;
-  } else if (tab === "conquistas") {
+  if (tab === "conquistas") {
     body = `${personPick("chWho")}${achBoard(who.id)}`;
   } else if (tab === "titulos") {
     const sw = specialWinners();
     body = `${card("Coroas do grupo", `<p class="muted small">Cada coroa fica com quem lidera a categoria agora, usando só jogos avaliados. Se alguém passar, a coroa muda de dono e aparece no feed.</p><div class="crowns2">${Object.keys(CROWN_INFO).map((t) => { const w = sw.find((x) => x.title === t); return `<div class="crown-v"><div class="cv-top"><span class="crown-i">${w?.icon || "👑"}</span><div><b>${t}</b><small>${CROWN_INFO[t][0].toUpperCase() + CROWN_INFO[t].slice(1)}.</small></div></div>${w ? `<a href="#/membro/${w.m.id}" class="cv-own">${avatar(w.m, "sm")}<span><small>👑 Com a coroa</small><b>${esc(w.m.name)}</b></span><em>${w.desc}</em></a>` : `<div class="cv-own none">Ninguém ainda: a coroa está livre</div>`}</div>`; }).join("")}</div>`, { ico: "trophy", cls: "gold-card" })}
       ${card("Títulos conquistáveis", `<p class="muted small">Toda conquista Épica ou Lendária dá um título permanente. Escolha em <a href="#/perfil" class="linkbtn">Editar perfil</a> qual aparece em destaque embaixo do seu nome.</p><div class="crowns2">${ACH.filter((a) => a[4] === "epica" || a[4] === "lendaria").map(([id, ic, name, desc, r]) => { const hs = S.members.filter((m) => achOfM(m.id).find((a) => a.id === id)?.ok); return `<div class="crown-v"><div class="cv-top"><span class="crown-i r-${r}">${ic}</span><div><b>${esc(name)}</b><small>${esc(desc)}</small></div><span class="rar r-${r}">${RARITY[r][0]}</span></div><div class="cv-own ${hs.length ? "" : "none"}">${hs.length ? `<span class="av-row">${hs.map((m) => avatar(m, "xs")).join("")}</span><em>${hs.map((m) => esc(m.name)).join(", ")}</em>` : "Ninguém conquistou ainda"}</div></div>`; }).join("")}</div>`, { ico: "star" })}`;
   }
-  return `${pageHead("grupo", "Desafios", "Desafio do mês, bingo do ano, conquistas e títulos.")}
+  return `${pageHead("grupo", "Desafios", "Desafio do mês, conquistas e títulos.")}
     <section class="month-ch ${mo.done ? "done" : ""}"><span class="mc-i">${mo.icon}</span><div class="mc-t"><span class="rt-kicker">Desafio de ${MONTHS_FULL[new Date().getMonth()]}${mo.done ? " · completo! 🎉" : ` · faltam ${mo.daysLeft} ${mo.daysLeft === 1 ? "dia" : "dias"}`}</span><h2>${esc(mo.title)}</h2><p>${esc(mo.desc)}</p>
       <div class="mc-bar"><span class="meter lg"><i style="width:${(mo.cur / mo.target) * 100}%"></i></span><b>${mo.cur}/${mo.target}</b></div>
       ${mo.contrib.length ? `<div class="av-row">${mo.contrib.map((x) => `<span class="avs">${avatar(x.m, "xs")}<b>${x.n}</b></span>`).join("")}</div>` : `<small class="muted">Ninguém contribuiu ainda. Bora!</small>`}</div></section>
-    <div class="segtabs">${CH_TABS.map(([k, ic, l]) => { const sub = k === "bingo" ? `${bingoOf(S.me.id, y).done}/24 casas · ${bingoOf(S.me.id, y).lines} ${bingoOf(S.me.id, y).lines === 1 ? "linha" : "linhas"}` : k === "conquistas" ? `${achOfM(S.me.id).filter((a) => a.ok).length} de ${ACH.length} desbloqueadas` : `${titlesOf(S.me.id).length} ${titlesOf(S.me.id).length === 1 ? "título seu" : "títulos seus"}`; return `<button class="seg ${tab === k ? "on" : ""}" data-action="ch-tab" data-k="${k}"><span class="seg-i">${ic}</span><span class="seg-t"><b>${l}</b><small>${sub}</small></span></button>`; }).join("")}</div>
+    <div class="segtabs two">${CH_TABS.map(([k, ic, l]) => { const sub = k === "conquistas" ? `${achOfM(S.me.id).filter((a) => a.ok).length} de ${ACH.length} desbloqueadas` : `${titlesOf(S.me.id).length} ${titlesOf(S.me.id).length === 1 ? "título seu" : "títulos seus"}`; return `<button class="seg ${tab === k ? "on" : ""}" data-action="ch-tab" data-k="${k}"><span class="seg-i">${ic}</span><span class="seg-t"><b>${l}</b><small>${sub}</small></span></button>`; }).join("")}</div>
     ${body}`;
 }
 
@@ -881,9 +825,8 @@ function viewMyDash() {
   const gh = genreHours(played), fav = gh[0] || genreCount(played)[0];
   const toRate = es.filter((e) => !isRated(e) && (e.status === "zerado" || +e.hours >= 5)).sort((a, b) => (+b.hours || 0) - (+a.hours || 0)).slice(0, 6).map((e) => gameById(e.game_id)).filter(Boolean);
   const recent = es.filter((e) => isRated(e) || e.status || (e.review || "").trim()).sort(byDate("updated_at")).slice(0, 5);
-  const y = String(new Date().getFullYear()), goal = +me.year_goal || 12, doneY = es.filter((e) => e.status === "zerado" && inYear(zDate(e), y)).length;
-  const goalsA = [yearGoalVirtual(me.id), ...(S.goals || []).filter((g) => goalStatus(g) === "ativa" && ((g.scope === "pessoal" && g.created_by === me.id) || (g.scope === "grupo" && isIn(g))))].slice(0, 4);
-  const inv = myInvites(), mo = monthlyNow(), bg = bingoOf(me.id, String(new Date().getFullYear()));
+  const goalsA = (S.goals || []).filter((g) => goalStatus(g) === "ativa" && ((g.scope === "pessoal" && g.created_by === me.id) || (g.scope === "grupo" && isIn(g)))).slice(0, 4);
+  const inv = myInvites(), mo = monthlyNow(), nxt = achOfM(me.id).filter((a) => !a.ok && !a.secret && a.target > 1).sort((a, b) => b.cur / b.target - a.cur / a.target)[0];
   return `
     <section class="hero" style="${bgVar(artUrl(playing[0]?.[1]) || memberBanner(me))}">
       <div class="hero-t">${scopeChip("eu")}<h1>Bem-vindo de volta, <em>${esc(me.name)}</em></h1><p>${playing.length ? `Você está jogando ${playing.slice(0, 2).map(([, g]) => esc(g.title)).join(" e ")}.` : "Aqui ficam só os seus jogos, números e metas."}</p></div>
@@ -892,14 +835,14 @@ function viewMyDash() {
     ${inv.length ? `<a href="#/metas/convites" class="inv-banner">📩 <span><b>${inv.length === 1 ? "Você tem 1 convite para uma meta do grupo" : `Você tem ${inv.length} convites para metas do grupo`}</b><small>${inv.map(({ g }) => esc(g.title)).slice(0, 2).join(" · ")}</small></span><span class="btn sm primary">Ver convites</span></a>` : ""}
     <div class="grid g-2">
       ${card("Jogando agora", playing.length ? `<div class="rows">${playing.slice(0, 4).map(([e, g]) => `<a href="#/jogo/${g.id}" class="row">${cover(g, "c-sm", { link: false })}<span class="row-t"><b>${esc(g.title)}</b><small>${[e.hours ? `${fmt(+e.hours)} h` : "", e.started_on ? `desde ${fmtDate(e.started_on)}` : ""].filter(Boolean).join(" · ") || "jogando"}</small></span>${icon("chev")}</a>`).join("")}</div>` : empty("Marque um jogo como “Jogando” para ele aparecer aqui."), { ico: "pad", link: "#/meus/jogando" })}
-      ${card("Minhas metas", `<div class="gmini">${goalsA.map(goalMini).join("")}</div>`, { ico: "target", link: "#/metas", linkText: "Todas as metas", extra: `<button class="btn sm" data-action="goal-new" data-scope="pessoal">${icon("plus")} Nova</button>` })}
+      ${card("Minhas metas", goalsA.length ? `<div class="gmini">${goalsA.map(goalMini).join("")}</div>` : empty("Você ainda não tem metas. Crie uma: zerar, platinar, começar jogos novos ou uma meta livre.", `<button class="btn primary sm" data-action="goal-new" data-scope="pessoal">${icon("plus")} Criar meta</button>`), { ico: "target", link: "#/metas", linkText: "Todas as metas", extra: `<button class="btn sm" data-action="goal-new" data-scope="pessoal">${icon("plus")} Nova</button>` })}
     </div>
     ${(() => { const yrs = rankYears(es), yr = yrs.includes(ui.myRankYear) ? ui.myRankYear : ""; const list = rs.filter((e) => !yr || entryYear(e) === yr).sort((a, b) => b.rating - a.rating || (+b.hours || 0) - (+a.hours || 0)).map((e) => [e, gameById(e.game_id)]).filter(([, g]) => g);
       return card(`Meu ranking${yr ? ` de ${yr}` : ""}`, list.length ? `${yr && list[0] ? `<p class="muted small">Seu melhor jogo de ${yr}: <b>${esc(list[0][1].title)}</b> · ★ ${fmt(+list[0][0].rating)}</p>` : ""}<div class="cgrid fixed5">${list.slice(0, 10).map(([e, g], i) => `<article class="ccard">${cover(g, "", { inner: `<span class="pd-n r${i + 1}">${i + 1}</span>${isPlat(e) ? `<span class="cv-plat">🏆</span>` : ""}<span class="cv-score">★ ${fmt(+e.rating)}</span>` })}<a href="#/jogo/${g.id}" class="cc-t">${esc(g.title)}</a><span class="cc-s">${esc([e.status ? STATUS[e.status].label : "", entryYear(e)].filter(Boolean).join(" · "))}</span></article>`).join("")}</div>${list.length > 10 ? `<button class="linkbtn" data-action="who" data-id="${me.id}" data-go="rankings" data-year="${yr}">Ver meu ranking completo (${list.length} jogos)</button>` : ""}` : empty(yr ? `Nenhum jogo avaliado em ${yr}.` : "Avalie seus jogos para montar o seu ranking."), { ico: "trophy", extra: yrs.length ? yearPick("myRankYear", yrs) : "" }); })()}
     <div class="grid g-2 auto">
       ${toRate.length ? card("Falta avaliar", `<p class="muted small">Jogos que você zerou ou jogou bastante e ainda não deu nota. Só jogos avaliados entram nos dados do grupo.</p><div class="cgrid sm">${toRate.map((g) => `<article class="ccard">${cover(g)}<button class="btn sm" data-action="rate" data-id="${g.id}">${icon("star")} Avaliar</button></article>`).join("")}</div>`, { ico: "star" }) : ""}
       ${almostThere() ? card("Quase lá: rumo à platina", `<div class="rows">${almostThere()}</div>`, { ico: "trophy", cls: "gold-card" }) : ""}
-      ${card("Desafios", `<a href="#/desafios" class="dmini"><span>${mo.icon}</span><div><b>${esc(mo.title)}</b><small>${esc(mo.desc)}</small><span class="meter"><i style="width:${(mo.cur / mo.target) * 100}%"></i></span></div><em>${mo.cur}/${mo.target}</em></a><a href="#/desafios" data-action="ch-tab" data-k="bingo" class="dmini"><span>🎯</span><div><b>Seu bingo de ${new Date().getFullYear()}</b><small>${bg.done} de 24 casas · ${bg.lines} ${bg.lines === 1 ? "linha" : "linhas"}</small><span class="meter"><i style="width:${(bg.done / 24) * 100}%"></i></span></div><em>${bg.done}/24</em></a>`, { ico: "target", link: "#/desafios", linkText: "Desafios" })}
+      ${card("Desafios", `<a href="#/desafios" class="dmini"><span>${mo.icon}</span><div><b>${esc(mo.title)}</b><small>${esc(mo.desc)}</small><span class="meter"><i style="width:${(mo.cur / mo.target) * 100}%"></i></span></div><em>${mo.cur}/${mo.target}</em></a>${nxt ? `<a href="#/desafios" data-action="ch-tab" data-k="conquistas" class="dmini"><span>${nxt.icon}</span><div><b>Próxima conquista: ${esc(nxt.name)}</b><small>${esc(nxt.desc)}</small><span class="meter"><i style="width:${Math.min(1, nxt.cur / nxt.target) * 100}%"></i></span></div><em>${Math.min(nxt.cur, nxt.target)}/${nxt.target}</em></a>` : ""}</a>`, { ico: "target", link: "#/desafios", linkText: "Desafios" })}
       ${card("Minha atividade recente", recent.length ? `<div class="rows">${recent.map((e) => { const g = gameById(e.game_id); return g ? `<a href="#/jogo/${g.id}" class="row">${cover(g, "c-xs", { link: false })}<span class="row-t"><b>${esc(g.title)}</b><small>${verb(e)} · ${ago(e.updated_at)}</small></span>${isRated(e) ? score(+e.rating) : pill(e.status)}</a>` : ""; }).join("")}</div>` : empty("Nada ainda."), { ico: "feed" })}
     </div>`;
 }
@@ -1371,8 +1314,9 @@ function viewGroupRetro() {
 }
 
 /* ============================ METAS (pessoais e do grupo) ============================ */
-const GOAL_KINDS = [["zerar", "Zerar jogos", "🏁", "zerados"], ["avaliar", "Avaliar jogos", "⭐", "avaliados"], ["platinar", "Platinar jogos", "🏆", "platinas"], ["reviews", "Escrever reviews", "✍️", "reviews"], ["genero", "Zerar jogos de um gênero", "🧭", "zerados do gênero"], ["jogo", "Zerar um jogo específico", "🎮", "zerou"]];
+const GOAL_KINDS = [["zerar", "Zerar jogos", "🏁", "zerados"], ["avaliar", "Avaliar jogos", "⭐", "avaliados"], ["platinar", "Platinar jogos", "🏆", "platinas"], ["reviews", "Escrever reviews", "✍️", "reviews"], ["genero", "Zerar jogos de um gênero", "🧭", "zerados do gênero"], ["jogo", "Zerar um jogo específico", "🎮", "zerou"], ["comecar", "Começar jogos novos", "🚀", "começados"], ["comentar", "Comentar na galera", "💬", "comentários"], ["listas", "Colocar jogos em listas", "🗂️", "nas listas"], ["livre", "Meta livre (cada um marca o progresso)", "✏️", "feitos"]];
 const GENRE_OPTS = ["Ação", "Aventura", "RPG", "Tiro", "Estratégia", "Simulação", "Plataforma", "Puzzle", "Corrida", "Esporte", "Luta", "Indie", "Casual", "MMO"];
+const GOAL_PRESETS = [["Zerar 12 jogos no ano", "zerar", 12], ["Platinar 3 jogos", "platinar", 3], ["Escrever 10 reviews", "reviews", 10], ["Começar 5 jogos novos", "comecar", 5], ["Zerar 3 RPGs", "genero", 3, "RPG"], ["Avaliar 20 jogos", "avaliar", 20], ["Meta livre", "livre", 1]];
 const gKind = (k) => GOAL_KINDS.find((x) => x[0] === k) || GOAL_KINDS[0];
 const inRange = (d, g) => !!d && String(d).slice(0, 10) >= g.start_on && String(d).slice(0, 10) <= g.end_on;
 function goalCount(g, uid) {
@@ -1381,12 +1325,17 @@ function goalCount(g, uid) {
   if (g.kind === "platinar") return es.filter((e) => isPlat(e) && inRange(e.platinum_on, g)).length;
   if (g.kind === "reviews") return es.filter((e) => isRated(e) && (e.review || "").trim() && inRange(e.updated_at, g)).length;
   if (g.kind === "genero") return es.filter((e) => e.status === "zerado" && inRange(zDate(e), g) && genresOf(gameById(e.game_id)).includes(g.genre)).length;
+  if (g.kind === "comecar") return es.filter((e) => inRange(e.started_on, g)).length;
+  if (g.kind === "comentar") return [...S.comments, ...S.entry_comments].filter((c) => c.user_id === uid && inRange(c.created_at, g)).length;
+  if (g.kind === "listas") return S.list_items.filter((i) => i.added_by === uid && inRange(i.created_at, g)).length;
+  if (g.kind === "livre") return +(S.goal_members.find((x) => x.goal_id === g.id && x.user_id === uid)?.progress || 0);
   if (g.kind === "jogo") return es.some((e) => e.game_id === g.game_id && e.status === "zerado" && inRange(zDate(e), g)) ? 1 : 0;
   return es.filter((e) => e.status === "zerado" && inRange(zDate(e), g)).length;
 }
 const goalPeople = (g, st = "aceito") => S.goal_members.filter((x) => x.goal_id === g.id && x.status === st).map((x) => member(x.user_id));
 function goalProgress(g) {
   const ps = goalPeople(g), per = ps.map((m) => ({ m, n: goalCount(g, m.id) }));
+  if (g.scope === "pessoal") { const n = goalCount(g, g.created_by); return { per: [{ m: member(g.created_by), n }], cur: n, target: g.target, done: n >= g.target, pct: Math.min(1, n / g.target) }; }
   if (g.mode === "juntos") { const cur = sum(per.map((p) => p.n)); return { per, cur, target: g.target, done: cur >= g.target, pct: Math.min(1, cur / g.target) }; }
   const ok = per.filter((p) => p.n >= g.target).length, n = Math.max(1, ps.length);
   return { per, cur: ok, target: ps.length, done: ps.length > 0 && ok === ps.length, pct: ok / n };
@@ -1395,11 +1344,6 @@ const goalDays = (g) => Math.ceil((new Date(g.end_on + "T23:59") - Date.now()) /
 const goalStatus = (g, pr = goalProgress(g)) => (pr.done ? "cumprida" : goalDays(g) < 0 ? "encerrada" : "ativa");
 const myInvites = () => S.goal_members.filter((x) => x.user_id === S.me.id && x.status === "convidado").map((x) => ({ inv: x, g: S.goals.find((g) => g.id === x.goal_id) })).filter((x) => x.g && goalStatus(x.g) === "ativa");
 const isIn = (g, uid = S.me.id) => S.goal_members.some((x) => x.goal_id === g.id && x.user_id === uid && x.status === "aceito");
-// a meta do ano (do Editar perfil) também aparece como meta pessoal
-function yearGoalVirtual(uid) {
-  const y = String(new Date().getFullYear()), m = member(uid);
-  return { id: "ano-" + uid, virtual: true, created_by: uid, scope: "pessoal", kind: "zerar", mode: "cada", target: +m.year_goal || 12, title: `Zerar ${+m.year_goal || 12} jogos em ${y}`, note: "Meta do ano (muda em Editar perfil).", start_on: `${y}-01-01`, end_on: `${y}-12-31` };
-}
 function goalCard(g, compact = false) {
   const k = gKind(g.kind), pr = g.virtual ? (() => { const n = goalCount(g, g.created_by); return { per: [{ m: member(g.created_by), n }], cur: n, target: g.target, done: n >= g.target, pct: Math.min(1, n / g.target) }; })() : goalProgress(g);
   const st = goalStatus(g, pr), d = goalDays(g), owner = member(g.created_by), me = S.me.id;
@@ -1413,13 +1357,15 @@ function goalCard(g, compact = false) {
   const acts = g.virtual ? (g.created_by === me ? `<a class="btn sm" href="#/perfil" data-action="set-tab" data-k="perfil">Mudar meta</a>` : "")
     : myInv ? `<button class="btn sm primary" data-action="goal-accept" data-id="${g.id}">${icon("check")} Aceitar</button><button class="btn sm" data-action="goal-decline" data-id="${g.id}">Recusar</button>`
     : `${mine && g.scope === "grupo" && st === "ativa" ? `<button class="btn sm" data-action="goal-invite" data-id="${g.id}">${icon("plus")} Convidar</button>` : ""}${!mine && g.scope === "grupo" && !isIn(g) && st === "ativa" ? `<button class="btn sm primary" data-action="goal-join" data-id="${g.id}">Participar</button>` : ""}${!mine && isIn(g) ? `<button class="btn sm ghost" data-action="goal-leave" data-id="${g.id}">Sair</button>` : ""}${mine ? `<button class="btn sm ghost danger-t" data-action="goal-del" data-id="${g.id}">Excluir</button>` : ""}`;
+  const myN = g.kind === "livre" && isIn(g) ? goalCount(g, me) : null;
+  const step = myN != null && st === "ativa" ? `<span class="g-step"><button class="ibtn sm" data-action="goal-step" data-id="${g.id}" data-d="-1" aria-label="Diminuir" ${myN <= 0 ? "disabled" : ""}>−</button><b>${myN}</b><button class="ibtn sm" data-action="goal-step" data-id="${g.id}" data-d="1" aria-label="Aumentar">+</button><small>meu progresso</small></span>` : "";
   return `<article class="gl-card ${st} ${myInv ? "inv" : ""}">
     <header class="goal-h"><span class="goal-i">${k[2]}</span><div class="goal-t"><b>${esc(g.title)}</b><small>${g.scope === "grupo" ? `<span class="tag crown">Grupo · ${g.mode === "juntos" ? "juntos" : "cada um"}</span>` : `<span class="tag">Pessoal</span>`} ${g.scope === "grupo" ? `criada por ${esc(owner.name)}` : esc(owner.name)} · ${st === "cumprida" ? "✅ cumprida" : st === "encerrada" ? "encerrada" : `até ${fmtDate(g.end_on)} · ${d === 0 ? "último dia" : `faltam ${d} ${d === 1 ? "dia" : "dias"}`}`}</small></div>
       <div class="goal-n"><b>${g.scope === "grupo" && g.mode === "cada" ? `${pr.cur}/${pr.target}` : `${Math.min(pr.cur, g.target)}/${g.target}`}</b><small>${g.scope === "grupo" && g.mode === "cada" ? "pessoas cumpriram" : unit}</small></div></header>
     ${myInv ? `<p class="goal-inv">📩 ${esc(member(S.goal_members.find((x) => x.goal_id === g.id && x.user_id === me)?.invited_by || g.created_by).name)} te convidou para esta meta: ${what}.</p>` : ""}
     ${g.note ? `<p class="goal-note">${esc(g.note)}</p>` : ""}
     ${bar}${people}
-    ${acts ? `<footer class="goal-f">${acts}</footer>` : ""}</article>`;
+    ${acts || step ? `<footer class="goal-f">${step}${acts}</footer>` : ""}</article>`;
 }
 const GOAL_TABS = [["minhas", "🎯", "Minhas metas"], ["grupo", "👥", "Metas do grupo"], ["convites", "📩", "Convites"]];
 function viewGoals(t) {
@@ -1429,14 +1375,14 @@ function viewGoals(t) {
   let body = "";
   if (!S.hasGoals) body = `<p class="note warn">${icon("x")} As metas precisam da atualização 13 no Supabase (arquivo supabase/atualizacao-13.sql).</p>`;
   else if (tab === "minhas") {
-    const mine = [yearGoalVirtual(me), ...S.goals.filter((g) => (g.scope === "pessoal" && g.created_by === me) || (g.scope === "grupo" && isIn(g)))];
+    const mine = [...S.goals.filter((g) => (g.scope === "pessoal" && g.created_by === me) || (g.scope === "grupo" && isIn(g)))];
     const a = mine.filter(act).sort(byDate2), done = mine.filter((g) => !act(g));
     body = `<div class="goals2">${a.map((g) => goalCard(g)).join("")}</div>${done.length ? `<h3 class="set-h">Cumpridas e encerradas</h3><div class="goals2">${done.map((g) => goalCard(g, true)).join("")}</div>` : ""}`;
   } else if (tab === "grupo") {
     const gg = S.goals.filter((g) => g.scope === "grupo"), a = gg.filter(act).sort(byDate2), done = gg.filter((g) => !act(g));
     const others = S.goals.filter((g) => g.scope === "pessoal" && g.created_by !== me && act(g));
     body = `${a.length ? `<div class="goals2">${a.map((g) => goalCard(g)).join("")}</div>` : empty("Nenhuma meta do grupo ativa. Crie uma e convide a galera!", `<button class="btn primary" data-action="goal-new" data-scope="grupo">${icon("plus")} Nova meta do grupo</button>`)}
-      ${others.length || S.members.length > 1 ? `<h3 class="set-h">Metas pessoais da galera</h3><div class="goals2">${[...S.members.filter((m) => m.id !== me).map((m) => yearGoalVirtual(m.id)), ...others].map((g) => goalCard(g, true)).join("")}</div>` : ""}
+      ${others.length ? `<h3 class="set-h">Metas pessoais da galera</h3><div class="goals2">${others.map((g) => goalCard(g, true)).join("")}</div>` : ""}
       ${done.length ? `<h3 class="set-h">Cumpridas e encerradas</h3><div class="goals2">${done.map((g) => goalCard(g, true)).join("")}</div>` : ""}`;
   } else {
     const past = S.goal_members.filter((x) => x.user_id === me && x.status !== "convidado" && x.invited_by && x.invited_by !== me).map((x) => S.goals.find((g) => g.id === x.goal_id)).filter(Boolean).slice(0, 6);
@@ -1444,7 +1390,7 @@ function viewGoals(t) {
       ${past.length ? `<h3 class="set-h">Convites respondidos</h3><div class="goals2">${past.map((g) => goalCard(g, true)).join("")}</div>` : ""}`;
   }
   return `${pageHead(tab === "minhas" ? "eu" : "grupo", "Metas", "Declare suas metas, crie metas para o grupo e convide a galera.", `<button class="btn primary" data-action="goal-new" data-scope="${tab === "grupo" ? "grupo" : "pessoal"}">${icon("plus")} Nova meta</button>`)}
-    <div class="segtabs">${GOAL_TABS.map(([k, ic, l]) => { const sub = k === "minhas" ? `${1 + S.goals.filter((g) => act(g) && ((g.scope === "pessoal" && g.created_by === me) || (g.scope === "grupo" && isIn(g)))).length} ativas` : k === "grupo" ? `${S.goals.filter((g) => g.scope === "grupo" && act(g)).length} ativas` : `${inv.length} ${inv.length === 1 ? "pendente" : "pendentes"}`; return `<a class="seg ${tab === k ? "on" : ""} ${k === "convites" && inv.length ? "alert" : ""}" href="#/metas/${k}"><span class="seg-i">${ic}</span><span class="seg-t"><b>${l}</b><small>${sub}</small></span></a>`; }).join("")}</div>
+    <div class="segtabs">${GOAL_TABS.map(([k, ic, l]) => { const sub = k === "minhas" ? `${S.goals.filter((g) => act(g) && ((g.scope === "pessoal" && g.created_by === me) || (g.scope === "grupo" && isIn(g)))).length} ativas` : k === "grupo" ? `${S.goals.filter((g) => g.scope === "grupo" && act(g)).length} ativas` : `${inv.length} ${inv.length === 1 ? "pendente" : "pendentes"}`; return `<a class="seg ${tab === k ? "on" : ""} ${k === "convites" && inv.length ? "alert" : ""}" href="#/metas/${k}"><span class="seg-i">${ic}</span><span class="seg-t"><b>${l}</b><small>${sub}</small></span></a>`; }).join("")}</div>
     ${body}`;
 }
 function openGoalModal(scope = "pessoal", inviteFor = null) {
@@ -1461,12 +1407,14 @@ function openGoalModal(scope = "pessoal", inviteFor = null) {
     <header class="modal-h"><div class="row-t"><h2>Nova meta</h2><small class="muted">O progresso é calculado sozinho com as avaliações e datas.</small></div><button class="ibtn" data-action="close-modal" aria-label="Fechar">${icon("x")}</button></header>
     <form data-form="goal" class="modal-b form goal-form">
       <fieldset><legend>Para quem é</legend><div class="chips"><label class="chip"><input type="radio" class="sr" name="scope" value="pessoal" ${scope === "pessoal" ? "checked" : ""}>🎯 Só minha</label><label class="chip"><input type="radio" class="sr" name="scope" value="grupo" ${scope === "grupo" ? "checked" : ""}>👥 Do grupo</label></div></fieldset>
+      <fieldset><legend>Modelos prontos <small class="muted">· ou monte do seu jeito embaixo</small></legend><div class="chips">${GOAL_PRESETS.map(([l, k, t, gen], i) => `<button type="button" class="chip" data-action="goal-preset" data-i="${i}">${gKind(k)[2]} ${l}</button>`).join("")}</div></fieldset>
       <div class="f2"><label>O que fazer<select name="kind">${GOAL_KINDS.map(([k, l, ic]) => `<option value="${k}">${ic} ${l}</option>`).join("")}</select></label><label class="g-target">Quantos<input type="number" name="target" min="1" max="1000" value="5"></label></div>
       <label class="g-genre">Gênero<select name="genre">${GENRE_OPTS.map((x) => `<option>${x}</option>`).join("")}</select></label>
       <label class="g-game">Jogo<select name="game_id">${games.map((g) => `<option value="${g.id}">${esc(g.title)}</option>`).join("")}</select></label>
       <fieldset class="g-mode"><legend>Como conta no grupo</legend><div class="chips"><label class="chip"><input type="radio" class="sr" name="mode" value="juntos" checked>Juntos (somando todo mundo)</label><label class="chip"><input type="radio" class="sr" name="mode" value="cada">Cada um tem que cumprir</label></div></fieldset>
       <div class="f2"><label>Começa em<input type="date" name="start_on" value="${todayISO()}"></label><label>Termina em<input type="date" name="end_on" value="${y}-12-31" required></label></div>
-      <label>Nome da meta <small class="muted">(opcional, a gente sugere um)</small><input name="title" maxlength="80" placeholder="Ex.: Zerar 5 jogos até o fim do ano"></label>
+      <p class="g-free muted small">Na meta livre vale qualquer coisa (ex.: “Terminar a trilogia Mass Effect”, “Jogar 1 jogo de terror por mês”). Cada participante aumenta o próprio progresso no cartão da meta.</p>
+      <label>Nome da meta <small class="muted">(opcional, a gente sugere um; obrigatório na meta livre)</small><input name="title" maxlength="80" placeholder="Ex.: Zerar 5 jogos até o fim do ano"></label>
       <label>Recado <small class="muted">(opcional)</small><input name="note" maxlength="300" placeholder="Ex.: Vale qualquer jogo, desde que zere de verdade!"></label>
       ${others.length ? `<fieldset class="g-inv"><legend>Convidar <small class="muted">· recebem no sininho e escolhem se participam</small></legend><div class="chips">${others.map((m) => `<label class="chip"><input type="checkbox" class="sr" name="invite" value="${m.id}" checked>${avatar(m, "xs")}${esc(m.name)}</label>`).join("")}</div></fieldset>` : ""}
       <footer class="modal-f"><span class="grow"></span><button type="button" class="btn" data-action="close-modal">Cancelar</button><button class="btn primary">Criar meta</button></footer>
@@ -1483,6 +1431,10 @@ function goalAutoTitle(d) {
   const t = +d.target || 1, k = gKind(d.kind);
   if (d.kind === "jogo") return `Zerar ${gameById(d.game_id)?.title || "o jogo"}`;
   if (d.kind === "genero") return `Zerar ${t} ${t === 1 ? "jogo" : "jogos"} de ${d.genre}`;
+  const pl = (a, b) => (t === 1 ? a : b), jt = d.scope === "grupo" && d.mode === "juntos" ? " juntos" : "";
+  if (d.kind === "comecar") return `Começar ${t} ${pl("jogo novo", "jogos novos")}${jt}`;
+  if (d.kind === "comentar") return `Fazer ${t} ${pl("comentário", "comentários")}${jt}`;
+  if (d.kind === "listas") return `Colocar ${t} ${pl("jogo", "jogos")} em listas${jt}`;
   return `${k[1].split(" ")[0]} ${t} ${k[1].split(" ").slice(1).join(" ")}`.replace(/jogos$/, t === 1 ? "jogo" : "jogos").replace(/reviews$/, t === 1 ? "review" : "reviews") + (d.scope === "grupo" && d.mode === "juntos" ? " juntos" : "");
 }
 
@@ -1900,7 +1852,6 @@ function viewEditProfile() {
     body = `<form data-form="profile" class="set-form">
       ${frow("Nome", "Como o grupo te vê.", `<input name="name" required maxlength="30" value="${esc(me.name)}">`)}
       ${frow("Bio", "Uma frase sobre você. Opcional.", `<textarea name="bio" rows="3" maxlength="300" placeholder="Ex.: Viciado em RPG, odeia jogo de terror.">${esc(me.bio || "")}</textarea>`)}
-      ${frow(`Meta de ${new Date().getFullYear()}`, "Quantos jogos você quer zerar no ano. Aparece no seu painel.", `<input type="number" name="year_goal" min="1" max="365" value="${+me.year_goal || 12}" class="w-sm">`)}
       ${frow("Onde eu jogo", "Aparece no seu perfil.", `<div class="chips">${PLATFORM_OPTS.map((p) => `<label class="chip"><input type="checkbox" class="sr" name="platforms" value="${p}" ${(me.platforms || "").split(",").map((x) => x.trim()).includes(p) ? "checked" : ""}>${p}</label>`).join("")}</div>`)}
       <div class="set-save"><button class="btn primary">Salvar alterações</button></div></form>`;
   } else if (tab === "aparencia") {
@@ -2221,6 +2172,19 @@ document.addEventListener("click", async (ev) => {
     }
     case "share-retro": return copy(ui.retroText || "", "Resumo copiado! Cole no grupo de vocês.");
     case "bell": return toggleBell();
+    case "goal-preset": {
+      const f = el.closest("form"), [, k, t, gen] = GOAL_PRESETS[+el.dataset.i];
+      f.kind.value = k; f.target.value = t; if (gen) f.genre.value = gen; f.end_on.value = `${new Date().getFullYear()}-12-31`;
+      f.querySelectorAll("[data-action=goal-preset]").forEach((b) => b.classList.toggle("on", b === el));
+      if (k === "livre") f.title.focus();
+      return;
+    }
+    case "goal-step": {
+      const g = S.goals.find((x) => x.id === id), row = S.goal_members.find((x) => x.goal_id === id && x.user_id === S.me.id);
+      if (!g || !row) return;
+      if (!("progress" in row) && store.mode === "supabase") return toast("A meta livre precisa da atualização 14 no Supabase (supabase/atualizacao-14.sql).");
+      return act(() => store.goalProgress(id, Math.max(0, (+row.progress || 0) + +el.dataset.d)), "Progresso salvo");
+    }
     case "goal-new": return openGoalModal(el.dataset.scope || "pessoal");
     case "goal-invite": return openGoalModal(null, id);
     case "goal-accept": return act(() => store.respondGoal(id, "aceito"), "Você entrou na meta! 🎯");
@@ -2386,6 +2350,7 @@ document.addEventListener("submit", async (ev) => {
       const fd = new FormData(f), dd = Object.fromEntries(fd);
       if (dd.end_on < dd.start_on) { toast("A data final precisa ser depois do começo."); return; }
       const goal = { scope: dd.scope, kind: dd.kind, mode: dd.scope === "grupo" ? dd.mode : "cada", target: dd.kind === "jogo" ? 1 : Math.max(1, Math.min(1000, Math.round(+dd.target || 1))), genre: dd.kind === "genero" ? dd.genre : null, game_id: dd.kind === "jogo" ? dd.game_id : null, start_on: dd.start_on, end_on: dd.end_on, note: (dd.note || "").trim() };
+      if (dd.kind === "livre" && !(dd.title || "").trim()) { toast("Na meta livre, escreva o que é a meta no nome."); f.title.focus(); return; }
       goal.title = (dd.title || "").trim() || goalAutoTitle({ ...dd, ...goal });
       try { await store.createGoal(goal, dd.scope === "grupo" ? fd.getAll("invite") : []); closeModal(); await refresh(); store.ping?.(); location.hash = `#/metas/${dd.scope === "grupo" ? "grupo" : "minhas"}`; toast(dd.scope === "grupo" && fd.getAll("invite").length ? "Meta criada e convites enviados!" : "Meta criada!"); }
       catch (e) { toast("Erro: " + e.message); }
@@ -2410,7 +2375,6 @@ document.addEventListener("submit", async (ev) => {
     case "profile":
       return act(() => store.updateMe({
         name: d.name.trim() || S.me.name, bio: (d.bio || "").trim(), platforms: new FormData(f).getAll("platforms").join(", ") || null,
-        year_goal: Math.min(365, Math.max(1, Math.round(+d.year_goal || 12))),
       }), "Perfil salvo");
   }
 });
