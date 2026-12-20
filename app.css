@@ -834,3 +834,4 @@ body.app .side:hover::-webkit-scrollbar-thumb { background: #3a3256; background-
 .phead-a .label { margin-right: 2px; }
 .phead-a .sel-sm { height: 36px; font-size: .84rem; }
 @media (max-width: 720px) { .card-h:has(.sel-sm) h2 { flex-basis: 100%; } .card-h .sel-sm { margin-left: 0; } }
+@media (max-width: 1200px) { .split2 { grid-template-columns: 1fr; gap: 18px; } }

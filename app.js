@@ -3,9 +3,9 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261220p";
-import { createStore } from "./store.js?v=20261220p";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261220p";
+import { CONFIG } from "./config.js?v=20261220r";
+import { createStore } from "./store.js?v=20261220r";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261220r";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -974,7 +974,7 @@ function viewGroupStats() {
       ${card(lbl("Onde o grupo joga", "Onde eu jogo", (n) => `Onde ${n} joga`), platformBars(rs), { ico: "pad" })}
     </div>
     ${card(lbl("Atividade do grupo", "Minha atividade", (n) => `Atividade de ${n}`), actChart(rs, +ui.range || 12, true), { ico: "chart", extra: `${actSelect()}${rangePills()}` })}
-    ${card(lbl("Como o grupo avalia", "Como eu avalio", (n) => `Como ${n} avalia`), rs.length ? `<div class="split2"><div class="means">${[...cm, ["Geral", avg(rs.map((e) => +e.rating))]].map(([l, v]) => `<div><b class="${scoreClass(v)}">${fmt(v)}</b><span>${l}</span></div>`).join("")}</div></div>${distBars(rs)}</div>` : empty("Sem avaliações ainda."), { ico: "star" })}
+    ${card(lbl("Como o grupo avalia", "Como eu avalio", (n) => `Como ${n} avalia`), rs.length ? `<div class="split2"><div class="means">${[...cm, ["Geral", avg(rs.map((e) => +e.rating))]].map(([l, v]) => `<div><b class="${scoreClass(v)}">${fmt(v)}</b><span>${l}</span></div>`).join("")}</div>${distBars(rs)}</div>` : empty("Sem avaliações ainda."), { ico: "star" })}
     ${groupWho() ? "" : card("Membro a membro", `<div class="table-wrap"><table class="table"><thead><tr><th>Membro</th><th>Avaliados</th><th>Nota média</th><th>Horas</th><th>Zerados ${y}</th></tr></thead><tbody>${per.map((p) => `<tr><td><a href="#/membro/${p.m.id}" class="tcell">${avatar(p.m, "xs")}${esc(p.m.name)}</a></td><td>${p.n}</td><td>${p.a != null ? score(p.a) : "–"}</td><td>${fmtH(p.h)}</td><td>${p.z}</td></tr>`).join("")}</tbody></table></div>`, { ico: "users" })}`;
 }
 
