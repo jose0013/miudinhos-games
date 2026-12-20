@@ -26,6 +26,7 @@ Deno.serve(async (req) => {
     if (body.action === "prices") return json(await prices(body.appids));
     if (body.action === "library") return json(await library(String(body.profile ?? "")));
     if (body.action === "details") return json(await details(Number(body.appid)));
+    if (body.action === "achievements") return json(await achievements(String(body.steamid ?? ""), body.appids));
     return json({ error: "Ação desconhecida." }, 400);
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : String(e) }, 400);
@@ -66,6 +67,41 @@ async function details(appid: number) {
     description: strip(d.about_the_game || d.detailed_description || d.short_description).slice(0, 4000),
     developers: (d.developers ?? []).slice(0, 3).join(", "),
   };
+}
+
+/* ---------- conquistas de uma pessoa em vários jogos ---------- */
+// Para cada jogo: quantas conquistas tem, quantas a pessoa desbloqueou, a última data
+// e a conquista mais rara que ela tem (pela porcentagem mundial de jogadores).
+async function achievements(steamid: string, appids: unknown) {
+  if (!/^\d{17}$/.test(steamid)) throw new Error("Perfil da Steam inválido.");
+  const ids = [...new Set((Array.isArray(appids) ? appids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 25);
+  const out: Record<number, unknown> = {};
+  await Promise.all(ids.map(async (appid) => {
+    try {
+      const mine = await fetch(`https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v1/?key=${KEY()}&steamid=${steamid}&appid=${appid}`).then((r) => r.json());
+      const list: { apiname: string; achieved: number; unlocktime: number }[] = mine?.playerstats?.achievements ?? [];
+      if (!mine?.playerstats?.success || !list.length) { out[appid] = { none: true }; return; }
+      const got = list.filter((a) => a.achieved);
+      const last = Math.max(0, ...got.map((a) => a.unlocktime || 0));
+      let rarest: { name: string; pct: number } | null = null;
+      if (got.length) {
+        const [glob, schema] = await Promise.all([
+          fetch(`https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/?gameid=${appid}`).then((r) => r.json()).catch(() => null),
+          fetch(`https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/v2/?key=${KEY()}&appid=${appid}&l=portuguese`).then((r) => r.json()).catch(() => null),
+        ]);
+        const pct = new Map<string, number>((glob?.achievementpercentages?.achievements ?? []).map((a: { name: string; percent: number | string }) => [a.name, Number(a.percent)]));
+        const names = new Map<string, string>((schema?.game?.availableGameStats?.achievements ?? []).map((a: { name: string; displayName: string }) => [a.name, a.displayName]));
+        for (const a of got) {
+          const p = pct.get(a.apiname);
+          if (p != null && !Number.isNaN(p) && (!rarest || p < rarest.pct)) rarest = { name: names.get(a.apiname) ?? a.apiname, pct: Math.round(p * 100) / 100 };
+        }
+      }
+      out[appid] = { unlocked: got.length, total: list.length, last_unlock: last ? new Date(last * 1000).toISOString() : null, rarest };
+    } catch {
+      out[appid] = { none: true };
+    }
+  }));
+  return { achievements: out };
 }
 
 /* ---------- biblioteca de jogos de um perfil ---------- */

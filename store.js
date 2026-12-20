@@ -1,7 +1,7 @@
 // Camada de dados: "demo" (salva no navegador) ou "supabase" (online, compartilhado).
 // colunas que só existem depois das atualizações SQL mais novas: se o banco ainda não tiver,
 // salvamos sem elas em vez de dar erro
-const OPTIONAL_COLS = ["rating_immersion", "rating_content", "rating_experience", "platform", "review_spoiler", "top_games"];
+const OPTIONAL_COLS = ["rating_immersion", "rating_content", "rating_experience", "platform", "review_spoiler", "top_games", "platinum_difficulty", "platinum_tip", "platinum_on", "platinum"];
 async function writeTolerant(run, row) {
   let res = await run(row);
   for (let i = 0; i < 6 && res.error; i++) {
@@ -13,7 +13,7 @@ async function writeTolerant(run, row) {
   }
   return res;
 }
-import { CONFIG } from "./config.js?v=20261220f";
+import { CONFIG } from "./config.js?v=20261220g";
 
 const uid = () =>
   globalThis.crypto?.randomUUID?.() ??
@@ -129,11 +129,21 @@ function seed() {
     { list_id: "l2", game_id: "g4", added_by: "m1", note: "", created_at: ago(5) },
   ];
   members[0].top_games = ["g6", "g1", "g3", "g7"];
-  return { members, games, entries, comments, entry_likes, entry_comments, entry_reactions, lists, list_items };
+  // platinas e conquistas da Steam para o exemplo
+  const ach = (user_id, appid, unlocked, total, d, rarest_name, rarest_pct, half) => ({ user_id, appid, unlocked, total, last_unlock: ago(d), rarest_name, rarest_pct, half_at: half ? ago(half) : null, updated_at: ago(0) });
+  const plat = (g, u, d, diff, tip) => { const e = entries.find((x) => x.game_id === g && x.user_id === u); if (e) Object.assign(e, { status: "zerado", platinum: true, platinum_on: ago(d).slice(0, 10), platinum_difficulty: diff, platinum_tip: tip }); };
+  plat("g7", "m3", 12, 5, "Faz os lados B com calma e usa o modo assistido só para treinar.");
+  plat("g1", "m2", 30, 3, "Pegue o Pacto do Castigo aos poucos.");
+  const steam_achievements = [
+    ach("m3", 504230, 32, 32, 12, "Pente-fino", 1.9), ach("m2", 1145360, 49, 49, 30, "Profundezas de Hades", 4.2),
+    ach("m1", 1245620, 36, 42, 3, "Senhor Prístino", 7.5), ach("m1", 1145360, 27, 49, 2, "Amigo de Todos", 12.3, 2),
+    ach("m1", 1086940, 41, 54, 1, "Honra", 2.1), ach("m4", 504230, 17, 32, 5, "Coração Carmesim", 14.8, 5), ach("m2", 413150, 20, 40, 8, "Lenda", 9.4),
+  ];
+  return { members, games, entries, comments, entry_likes, entry_comments, entry_reactions, lists, list_items, steam_achievements };
 }
 
 function createLocalStore() {
-  const KEY = "miudinhos-dados-v9";
+  const KEY = "miudinhos-dados-v10";
   const ME = "clube-me";
   let db;
   try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; }
@@ -150,7 +160,8 @@ function createLocalStore() {
     async loginOptions() { return db.members; },
     async signInAs(id) { setMe(id); },
     async signOut() { setMe(null); },
-    async loadAll() { return structuredClone({ steam_library: [], entry_likes: [], entry_comments: [], entry_reactions: [], lists: [], list_items: [], hasLists: true, ...db }); },
+    async loadAll() { return structuredClone({ steam_library: [], entry_likes: [], entry_comments: [], entry_reactions: [], lists: [], list_items: [], hasLists: true, steam_achievements: [], hasAchievements: true, ...db }); },
+    async saveAchievements() {},
     async createList(l) { const x = { id: uid(), title: l.title, description: l.description || "", created_by: getMe(), created_at: now() }; (db.lists ||= []).push(x); save(); return x; },
     async updateList(id, patch) { Object.assign(db.lists.find((l) => l.id === id), patch); save(); },
     async deleteList(id) { db.lists = db.lists.filter((l) => l.id !== id); db.list_items = (db.list_items || []).filter((i) => i.list_id !== id); save(); },
@@ -185,10 +196,11 @@ function createLocalStore() {
       db.comments = db.comments.filter((c) => c.game_id !== id);
       save();
     },
-    async saveEntry(game_id, patch) {
+    // silent: mudança automática (ex.: horas da Steam) que não deve mexer na ordem do feed
+    async saveEntry(game_id, patch, { silent = false } = {}) {
       const me = getMe();
       db.entries = db.entries.filter((e) => !(e.game_id === game_id && e.user_id === me));
-      if (!isEmptyEntry(patch)) db.entries.push({ game_id, user_id: me, ...patch, updated_at: now() });
+      if (!isEmptyEntry(patch)) db.entries.push({ game_id, user_id: me, ...patch, updated_at: silent && patch.updated_at ? patch.updated_at : now() });
       else { // como no banco: apagar a atividade apaga curtidas e comentários dela
         db.entry_likes = (db.entry_likes || []).filter((l) => !(l.game_id === game_id && l.entry_user === me));
         db.entry_comments = (db.entry_comments || []).filter((c) => !(c.game_id === game_id && c.entry_user === me));
@@ -248,26 +260,28 @@ async function createSupabaseStore() {
       ]).then((rs) => rs.map(ok));
       // a biblioteca da Steam vem à parte: se a tabela ainda não existir, o resto do site funciona
       // tabelas opcionais: se ainda não existirem, o resto do site funciona
-      const [lib, likes, fcomments, reactions, lists, listItems] = await Promise.all([
+      const [lib, likes, fcomments, reactions, lists, listItems, achs] = await Promise.all([
         sb.from("steam_library").select("user_id,appid,name,playtime,last_played").limit(20000),
         sb.from("entry_likes").select("*"),
         sb.from("entry_comments").select("*"),
         sb.from("entry_reactions").select("*"),
         sb.from("lists").select("*"),
         sb.from("list_items").select("*"),
+        sb.from("steam_achievements").select("*").limit(20000),
       ]);
       // sem a tabela de reações (antes da atualização 7), as curtidas antigas viram ❤️
       const rx = reactions.error ? (likes.error ? [] : likes.data.map((l) => ({ ...l, emoji: "❤️" }))) : reactions.data;
-      return { members, games, entries, comments, steam_library: lib.error ? [] : lib.data, entry_likes: likes.error ? [] : likes.data, entry_comments: fcomments.error ? [] : fcomments.data, entry_reactions: rx, hasReactions: !reactions.error, lists: lists.error ? [] : lists.data, list_items: listItems.error ? [] : listItems.data, hasLists: !lists.error };
+      return { members, games, entries, comments, steam_library: lib.error ? [] : lib.data, entry_likes: likes.error ? [] : likes.data, entry_comments: fcomments.error ? [] : fcomments.data, entry_reactions: rx, hasReactions: !reactions.error, lists: lists.error ? [] : lists.data, list_items: listItems.error ? [] : listItems.data, hasLists: !lists.error, steam_achievements: achs.error ? [] : achs.data, hasAchievements: !achs.error };
     },
     async addGame(g) { return ok(await sb.from("games").insert({ ...g, created_by: meId }).select().single()); },
     async updateGame(id, patch) { ok(await sb.from("games").update(patch).eq("id", id)); },
     async deleteGame(id) { ok(await sb.from("games").delete().eq("id", id)); },
-    async saveEntry(game_id, patch) {
+    // silent: mudança automática (ex.: horas da Steam) que não deve mexer na ordem do feed
+    async saveEntry(game_id, patch, { silent = false } = {}) {
       if (isEmptyEntry(patch)) {
         ok(await sb.from("entries").delete().eq("game_id", game_id).eq("user_id", meId));
       } else {
-        ok(await writeTolerant((row) => sb.from("entries").upsert(row), { game_id, user_id: meId, ...patch, updated_at: now() }));
+        ok(await writeTolerant((row) => sb.from("entries").upsert(row), { game_id, user_id: meId, ...patch, updated_at: silent && patch.updated_at ? patch.updated_at : now() }));
       }
     },
     async addComment(game_id, body) { ok(await sb.from("comments").insert({ game_id, user_id: meId, body })); },
@@ -290,6 +304,8 @@ async function createSupabaseStore() {
     async deleteFeedComment(id) { ok(await sb.from("entry_comments").delete().eq("id", id)); },
     async deleteComment(id) { ok(await sb.from("comments").delete().eq("id", id)); },
     async updateMe(patch) { ok(await writeTolerant((row) => sb.from("members").update(row).eq("id", meId), patch)); },
+    // progresso de conquistas da Steam (as minhas)
+    async saveAchievements(rows) { if (rows.length) ok(await sb.from("steam_achievements").upsert(rows.map((r) => ({ ...r, user_id: meId, updated_at: now() })))); },
     // listas da galera
     async createList(l) { return ok(await sb.from("lists").insert({ title: l.title, description: l.description || "", created_by: meId }).select().single()); },
     async updateList(id, patch) { ok(await sb.from("lists").update(patch).eq("id", id)); },
