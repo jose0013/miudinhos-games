@@ -672,3 +672,7 @@ details.alt[open] summary { margin-bottom: 14px; }
 .whof .chips { gap: 6px; }
 .whof .chip { height: 32px; padding: 0 12px; }
 .whof .chip .av { margin-left: -4px; }
+.field-err { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: .82rem; font-weight: 600; color: #fca5a5; }
+.field-err .ico { width: 14px; height: 14px; }
+.status-f:has(.field-err:not([hidden])) .chip { border-color: rgba(239,68,68,.55); }
+.btn.danger-t { color: #fca5a5; }

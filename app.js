@@ -1106,7 +1106,7 @@ function openRateModal(gid) {
     <div class="modal rate" role="dialog" aria-modal="true" aria-labelledby="rate-t">
       <header class="modal-h">${cover(g, "c-xs", { link: false })}<div class="row-t"><h2 id="rate-t">${esc(g.title)}</h2><small class="muted">Sua avaliação</small></div><button class="ibtn" data-action="close-modal" aria-label="Fechar">${icon("x")}</button></header>
       <form data-form="entry" data-id="${g.id}" class="modal-b form">
-        <fieldset><legend>Status</legend><div class="chips">${Object.entries(STATUS).map(([k, s]) => `<label class="chip"><input type="radio" class="sr" name="status" value="${k}" ${mine.status === k ? "checked" : ""} data-status><i class="dot st-${k}"></i>${s.label}</label>`).join("")}<label class="chip"><input type="radio" class="sr" name="status" value="" ${!mine.status ? "checked" : ""} data-status>Nenhum</label></div></fieldset>
+        <fieldset class="status-f"><legend>Status <small class="muted">· obrigatório</small></legend><div class="chips">${Object.entries(STATUS).map(([k, s]) => `<label class="chip"><input type="radio" class="sr" name="status" value="${k}" ${mine.status === k ? "checked" : ""} data-status><i class="dot st-${k}"></i>${s.label}</label>`).join("")}</div><p class="field-err" id="status-err" hidden>${icon("x")} Escolha um status para salvar.</p></fieldset>
         <fieldset><legend>Nota <small class="muted">· a nota final é a média dos critérios que você der</small></legend>
           <div class="sliders">${CATS.map(([k, l]) => sliderRow(k, l, mine[k] ?? legacy)).join("")}</div>
           <div class="overall"><span>Minha nota</span><b data-overall class="score lg ${scoreClass(mine.rating)}">${fmt(mine.rating)}</b>
@@ -1118,7 +1118,7 @@ function openRateModal(gid) {
           <label>Zerei em<input type="date" name="finished_on" value="${esc(mine.finished_on || "")}"></label>
         </div>
         <label>Review <small class="muted">(opcional)</small><textarea name="review" rows="4" maxlength="2000" placeholder="O que achou da história, da diversão, do visual, da imersão e do conteúdo?">${esc(mine.review || "")}</textarea></label>
-        <footer class="modal-f">${isRated(mine) ? `<button type="button" class="btn ghost" data-action="clear-rating">Tirar notas</button>` : ""}<span class="grow"></span><button type="button" class="btn" data-action="close-modal">Cancelar</button><button class="btn primary">Salvar</button></footer>
+        <footer class="modal-f">${mine.game_id ? `<button type="button" class="btn ghost danger-t" data-action="remove-entry" data-id="${g.id}">Remover da minha lista</button>` : ""}<span class="grow"></span><button type="button" class="btn" data-action="close-modal">Cancelar</button><button class="btn primary">Salvar</button></footer>
       </form>
     </div>`;
 }
@@ -1438,6 +1438,9 @@ document.addEventListener("click", async (ev) => {
     case "add-steam": return addFromSteam(+el.dataset.appid, el.dataset.name, el);
     case "draw": return spin();
     case "toggle-fav": { const on = !el.classList.contains("on"); el.classList.toggle("on", on); el.setAttribute("aria-pressed", on); el.form.favorite.value = on ? "1" : ""; return; }
+    case "remove-entry":
+      if (await ask("Tirar este jogo da sua lista? Suas notas, horas e review dele serão apagadas.", "Remover")) await act(() => store.saveEntry(id, {}), "Removido da sua lista");
+      return;
     case "clear-rating": el.form.querySelectorAll("[data-slider]").forEach((r) => { r.value = 0; r.dispatchEvent(new Event("input", { bubbles: true })); }); return;
     case "delete-game":
       if (await ask("Excluir este jogo, com todas as notas e comentários?", "Excluir")) { await act(() => store.deleteGame(id), "Jogo excluído"); location.hash = "#/jogos"; }
@@ -1494,6 +1497,7 @@ document.addEventListener("change", (ev) => {
   }
   if (t.matches("[data-status]")) {
     const f = t.form;
+    f.querySelector("#status-err")?.setAttribute("hidden", "");
     if (t.value === "zerado" && !f.finished_on.value) f.finished_on.value = todayISO();
     if (t.value === "jogando" && !f.started_on.value) f.started_on.value = todayISO();
   }
@@ -1523,6 +1527,12 @@ document.addEventListener("submit", async (ev) => {
       return;
     }
     case "entry": {
+      if (!d.status) {
+        const err = f.querySelector("#status-err"); err.hidden = false;
+        f.querySelector(".status-f").scrollIntoView({ block: "center", behavior: "smooth" });
+        toast("Escolha um status: Jogando, Zerado, Pausado…");
+        return;
+      }
       const cats = Object.fromEntries(CATS.map(([k]) => [k, +d[k] > 0 ? +d[k] : null]));
       const vals = Object.values(cats).filter((v) => v != null);
       const entry = { ...cats, rating: vals.length ? Math.round(avg(vals) * 10) / 10 : null, status: d.status || null, started_on: d.started_on || null, finished_on: d.finished_on || null, hours: d.hours === "" ? null : Math.max(0, +d.hours), review: (d.review || "").trim(), favorite: d.favorite === "1" };
