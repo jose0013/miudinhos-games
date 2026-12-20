@@ -1263,3 +1263,26 @@ a.t4-slot:hover { border-color: var(--accent); color: var(--accent-2); }
 .g-step small { color: var(--muted); font-size: .74rem; padding-right: 4px; }
 .g-step .ibtn { font-size: 1.05rem; font-weight: 700; }
 .goals2 { align-items: start; }
+
+/* perfil: destaques, biblioteca, afinidade */
+.phls { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 14px; }
+.phl { position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; min-height: 150px; padding: 14px; border-radius: var(--r-lg); overflow: hidden; background: var(--panel-2) var(--bg, none) center / cover; border: 1px solid var(--line); isolation: isolate; transition: transform .15s, border-color .15s; }
+.phl::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg, rgba(12,10,20,.95) 10%, rgba(12,10,20,.35) 70%, rgba(12,10,20,.15)); }
+.phl:hover { transform: translateY(-2px); border-color: var(--accent); }
+.phl-k { position: absolute; top: 12px; left: 12px; font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; padding: 4px 8px; border-radius: 99px; background: rgba(12,10,20,.7); backdrop-filter: blur(4px); }
+.phl b { font: 700 1rem/1.2 var(--head); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phl em { font-style: normal; color: var(--gold); font-weight: 700; font-size: .85rem; }
+.pstbar { display: flex; height: 14px; border-radius: 99px; overflow: hidden; gap: 2px; background: var(--panel-2); }
+.pstbar i { min-width: 6px; }
+.pstleg { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: .84rem; color: var(--soft); }
+.pstleg span { display: inline-flex; align-items: center; gap: 7px; }
+.pstleg i { width: 10px; height: 10px; border-radius: 3px; }
+.pstleg b { color: var(--text); }
+.paff { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.paff > b { font: 800 2rem/1 var(--head); color: var(--accent-2); }
+.paff span { display: flex; flex-direction: column; font-weight: 600; }
+.paff small { color: var(--muted); font-weight: 400; font-size: .78rem; }
+.pgoals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 900px) { .phls { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pgoals { grid-template-columns: 1fr; } }
+.pgoals .gm-r { margin: 0; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
+@media (max-width: 900px) { .phls > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
