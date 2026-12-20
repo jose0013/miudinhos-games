@@ -4,6 +4,9 @@ export const CONFIG = {
   groupName: "Miudinhos Games",
   tagline: "O que a galera está jogando, zerando e largando.",
 
+  // Cor do site: "roxo" ou "verde"
+  theme: "roxo",
+
   // Chave do RAWG, o banco de jogos usado na busca (https://rawg.io/apidocs).
   // Ela fica visível no site; o RAWG foi feito para ser usado assim.
   rawgKey: "d1bb872b9e104e8192e48e6483caad52",
