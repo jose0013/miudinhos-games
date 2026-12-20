@@ -3,9 +3,9 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261221k";
-import { createStore } from "./store.js?v=20261221k";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261221k";
+import { CONFIG } from "./config.js?v=20261221l";
+import { createStore } from "./store.js?v=20261221l";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261221l";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -117,6 +117,29 @@ const steamImg = (appid, kind = "library_600x900") => `https://cdn.cloudflare.st
 const libOf = (uid) => S.steam_library.filter((l) => l.user_id === uid);
 const libGame = (uid, appid) => (appid ? S.steam_library.find((l) => l.user_id === uid && l.appid === appid) : null);
 const steamGame = (appid) => S.games.find((g) => steamId(g) === appid);
+// o que cada um está jogando: ao vivo na Steam, marcado no site e as últimas 2 semanas da Steam
+let social = {}, socialOff = false;
+function nowList(uid) {
+  const out = [], seen = new Set(), sc = social[uid] || {};
+  const add = (x) => { const k = x.g?.id || "a" + x.appid; if (seen.has(k)) return; seen.add(k); out.push(x); };
+  if (sc.ingame?.appid) { const g = steamGame(sc.ingame.appid); add({ g, appid: sc.ingame.appid, name: g?.title || sc.ingame.name, live: true, sub: "jogando agora na Steam" }); }
+  entriesBy(uid).filter((e) => e.status === "jogando").sort(byDate("updated_at")).forEach((e) => { const g = gameById(e.game_id); if (g) add({ g, appid: steamId(g), name: g.title, sub: e.hours ? `${fmt(+e.hours)} h` : "começou " + ago(e.updated_at), t: e.updated_at }); });
+  (sc.recent || []).filter((r) => r.two_weeks > 0).forEach((r) => { const g = steamGame(r.appid); add({ g, appid: r.appid, name: g?.title || r.name, sub: `${fmtH(r.two_weeks / 60)} nas últimas 2 semanas`, steam: true }); });
+  return out;
+}
+const nowCover = (x, cls = "c-xs") => cover(x.g || { title: x.name, cover_url: steamImg(x.appid) }, cls, { link: false });
+const nowRow = (x, who) => `${x.g ? `<a href="#/jogo/${x.g.id}" class="row">` : `<div class="row">`}${nowCover(x)}<span class="row-t"><b>${esc(x.name)}</b><small>${x.live ? `<span class="live">● </span>` : ""}${who ? `${esc(who.name)} · ` : ""}${esc(x.sub)}</small></span>${who ? avatar(who, "xs") : ""}${x.g ? "</a>" : "</div>"}`;
+async function loadSocial() {
+  if (socialOff || store.mode !== "supabase") return;
+  const ms = S.members.filter((m) => /^\d{17}$/.test(m.steam_id || ""));
+  if (!ms.length) return;
+  try {
+    const res = await store.steam("social", { steamids: ms.map((m) => m.steam_id) });
+    const next = {}; ms.forEach((m) => { if (res.players?.[m.steam_id]) next[m.id] = res.players[m.steam_id]; });
+    const changed = JSON.stringify(next) !== JSON.stringify(social); social = next;
+    if (changed) { updateShell(); if (!userBusy()) render(); }
+  } catch (e) { if (/desconhecida/i.test(e.message)) socialOff = true; console.warn("Steam ao vivo:", e.message); }
+}
 // platinas e conquistas da Steam
 const isPlat = (e) => !!e?.platinum;
 const achOf = (uid, appid) => (appid ? S.steam_achievements.find((a) => a.user_id === uid && a.appid === appid) : null);
@@ -576,6 +599,7 @@ async function start() {
   await refresh();
   maybeOnboarding();
   queueWishPrices(); loadPendingPrices();
+  loadSocial(); setInterval(() => { if (document.visibilityState === "visible") loadSocial(); }, 180e3);
   autoSteamSync().then(() => syncAchievements()).catch((e) => console.warn("Conquistas:", e.message)).finally(() => syncEvents());
 }
 // conquistas da Steam: progresso de cada jogo jogado e platina automática ao chegar a 100%
@@ -614,7 +638,7 @@ async function syncAchievements(force = false) {
 async function autoSteamSync() {
   if (store.mode !== "supabase" || !S.me?.steam_id) return;
   const key = `miudinhos-steam-sync-${S.me.id}`;
-  try { if (Date.now() - +(localStorage.getItem(key) || 0) < 12 * 3600e3) return; localStorage.setItem(key, String(Date.now())); } catch { return; }
+  try { if (Date.now() - +(localStorage.getItem(key) || 0) < 3600e3) return; localStorage.setItem(key, String(Date.now())); } catch { return; }
   try {
     const res = await store.steam("library", { profile: `https://steamcommunity.com/profiles/${S.me.steam_id}` });
     await store.saveLibrary(res.games);
@@ -623,8 +647,15 @@ async function autoSteamSync() {
       const g = steamGame(l.appid), e = g && myEntry(g.id), h = Math.round(l.playtime / 6) / 10;
       if (e && h > (+e.hours || 0) + 0.4) { await store.saveEntry(g.id, { ...e, hours: h }, { silent: true }); n++; }
     }
+    // jogos jogados nas últimas 2 semanas que ainda não estão em Meus jogos entram como "Jogando" (sem nota: só para você)
+    const recent = Date.now() - 14 * 864e5;
+    const novos = res.games.filter((l) => l.playtime >= 30 && l.last_played && new Date(l.last_played) > recent && !myEntry(steamGame(l.appid)?.id)).sort((a, b) => String(b.last_played).localeCompare(String(a.last_played))).slice(0, 5);
+    let a = 0;
+    for (const l of novos) {
+      try { const g = await findOrCreateSteamGame(l.appid, l.name); if (!myEntry(g.id)) { await store.saveEntry(g.id, { hours: Math.round(l.playtime / 6) / 10, status: "jogando", started_on: todayISO() }); a++; } } catch (e) { console.warn("Steam:", l.name, e.message); }
+    }
     await softRefresh();
-    if (n) toast(`Horas da Steam atualizadas em ${n} ${n === 1 ? "jogo" : "jogos"}.`);
+    if (n || a) toast([a ? `${a} ${a === 1 ? "jogo novo da Steam entrou" : "jogos novos da Steam entraram"} em Meus jogos como Jogando` : "", n ? `horas atualizadas em ${n} ${n === 1 ? "jogo" : "jogos"}` : ""].filter(Boolean).join(" · ").replace(/^./, (c) => c.toUpperCase()) + ".");
   } catch (e) { console.warn("Atualizar Steam:", e.message); }
 }
 async function refresh() {
@@ -723,7 +754,7 @@ function updateShell() {
   if (fr) {
     const others = S.members.filter((m) => m.id !== S.me.id);
     fr.innerHTML = (others.length
-      ? others.map((m) => { const e = entriesBy(m.id).filter((x) => x.status === "jogando").sort(byDate("updated_at"))[0]; return `<a href="#/membro/${m.id}" data-nav="membro/${m.id}" class="nav-f">${avatar(m, "sm", true)}<span><b>${esc(m.name)}</b>${e ? `<small>${esc(gameById(e.game_id)?.title || "")}</small>` : ""}</span></a>`; }).join("")
+      ? others.map((m) => { const x = nowList(m.id)[0]; return `<a href="#/membro/${m.id}" data-nav="membro/${m.id}" class="nav-f">${avatar(m, "sm", true)}<span><b>${esc(m.name)}</b>${x ? `<small>${x.live ? `<span class="live">● </span>` : x.steam ? "jogou " : ""}${esc(x.name)}</small>` : ""}</span></a>`; }).join("")
       : `<span class="nav-empty">Chame a galera com o código de convite.</span>`);
   }
   updateBell();
@@ -937,7 +968,7 @@ function viewGroupDash() {
   const recent = rs.slice().sort(byDate("updated_at")).slice(0, 4);
   const heroG = top[0], w = groupWho();
   const crownsNow = specialWinners(), gGoals = (S.goals || []).filter((q) => q.scope === "grupo" && goalStatus(q) === "ativa").sort((a, b) => String(a.end_on).localeCompare(String(b.end_on)));
-  const playingNow = S.entries.filter((e) => e.status === "jogando" && (!w || e.user_id === w)).sort(byDate("updated_at")).slice(0, 6);
+  const playingNow = S.members.filter((m) => !w || m.id === w).flatMap((m) => nowList(m.id).map((x) => [x, m])).sort((a, b) => (!!b[0].live - !!a[0].live) || (!!a[0].steam - !!b[0].steam)).slice(0, 6);
   return `
     <section class="hero" style="${bgVar(artUrl(heroG))}">
       <div class="hero-t">${scopeChip("grupo")}<h1>${esc(CONFIG.groupName)}</h1><p>${w ? `Só as avaliações de ${esc(member(w).name)} · ${gg.length} jogos` : `${S.members.length} ${S.members.length === 1 ? "membro" : "membros"} · ${gg.length} jogos avaliados pelo grupo`}</p></div>
@@ -952,7 +983,7 @@ function viewGroupDash() {
     </div>
     ${w ? "" : card("Metas do grupo", gGoals.length ? `<div class="goals2">${gGoals.slice(0, 4).map((q) => goalCard(q, true)).join("")}</div>` : empty("Nenhuma meta do grupo ativa. Que tal desafiar a galera?", `<button class="btn primary" data-action="goal-new" data-scope="grupo">${icon("plus")} Criar meta do grupo</button>`), { ico: "users", link: "#/metas/grupo", linkText: "Todas", extra: `<button class="btn sm" data-action="goal-new" data-scope="grupo">${icon("plus")} Nova</button>` })}
     <div class="grid g-2 auto">
-      ${card(w ? "Jogando agora" : "A galera está jogando", playingNow.length ? `<div class="rows">${playingNow.map((e) => { const gm = gameById(e.game_id), m = member(e.user_id); return gm ? `<a href="#/jogo/${gm.id}" class="row">${cover(gm, "c-xs", { link: false })}<span class="row-t"><b>${esc(gm.title)}</b><small>${esc(m.name)}${e.hours ? ` · ${fmt(+e.hours)} h` : ""}</small></span>${avatar(m, "xs")}</a>` : ""; }).join("")}</div>` : empty("Ninguém marcou que está jogando."), { ico: "pad" })}
+      ${card(w ? "Jogando agora" : "A galera está jogando", playingNow.length ? `<div class="rows">${playingNow.map(([x, m]) => nowRow(x, m)).join("")}</div>` : empty("Ninguém está jogando nada agora."), { ico: "pad" })}
       ${w ? "" : card("Maior treta", treta && spread(treta.id) >= 2 ? `<a href="#/jogo/${treta.id}" class="feature">${cover(treta, "c-md", { link: false })}<div><b class="feat-t">${esc(treta.title)}</b><span class="muted small">notas de ${fmt(Math.min(...ratedOf(treta.id).map((e) => +e.rating)))} a ${fmt(Math.max(...ratedOf(treta.id).map((e) => +e.rating)))}</span><span class="av-row">${ratedOf(treta.id).map((e) => `<span class="avs">${avatar(member(e.user_id), "xs")}${score(+e.rating)}</span>`).join("")}</span></div></a>` : empty("Quando duas pessoas discordarem muito de um jogo, aparece aqui."), { ico: "spark" })}
     </div>`;
 }
@@ -1494,11 +1525,11 @@ function viewFriends() {
   return `${pageHead("amigos", "Amigos", `${S.members.length} no grupo`)}
     ${others.length ? `<div class="fgrid">${others.map((m) => {
       const es = entriesBy(m.id), rs = es.filter(isRated), aff = affinity(S.me.id, m.id);
-      const now = es.filter((e) => e.status === "jogando").sort(byDate("updated_at")).map((e) => gameById(e.game_id)).filter(Boolean)[0];
+      const now = nowList(m.id)[0];
       const top = rs.slice().sort((a, b) => b.rating - a.rating).slice(0, 4).map((e) => gameById(e.game_id)).filter(Boolean);
       return `<article class="fcard">
         <a href="#/membro/${m.id}" class="fcard-b" style="${bgVar(memberBanner(m))}"></a>
-        <div class="fcard-h">${avatar(m, "lg", true)}<div class="row-t"><a href="#/membro/${m.id}"><b>${esc(m.name)}</b></a><small>${now ? `jogando ${esc(now.title)}` : "&nbsp;"}</small></div></div>
+        <div class="fcard-h">${avatar(m, "lg", true)}<div class="row-t"><a href="#/membro/${m.id}"><b>${esc(m.name)}</b></a><small>${now ? `${now.live ? `<span class="live">● </span>jogando agora` : now.steam ? "jogou" : "jogando"} ${esc(now.name)}` : "&nbsp;"}</small></div></div>
         <div class="fcard-n"><div><b>${es.filter((e) => e.status === "zerado").length}</b><span>zerados</span></div><div><b>${rs.length}</b><span>avaliados</span></div><div><b>${fmtH(memberHours(m.id)).replace(" h", "")}</b><span>horas</span></div><div><b>${aff ? `${aff.pct}%` : "–"}</b><span>afinidade</span></div></div>
         <div class="fcard-c">${top.length ? top.map((g) => cover(g)).join("") : `<span class="muted small">Ainda não avaliou jogos.</span>`}</div>
         <div class="fcard-a"><a href="#/membro/${m.id}" class="btn sm">Ver perfil</a><a href="#/comparar/${m.id}" class="btn sm primary">Comparar comigo</a></div>
@@ -1566,7 +1597,7 @@ function viewMember(id) {
       <section class="psec"><header class="psec-h"><h2>${icon("chat")} Reviews recentes</h2>${revs.length > 2 ? `<button class="card-link" data-action="prof-tab" data-k="reviews">Ver todas ${icon("chev")}</button>` : ""}</header>
         ${revs.length ? `<div class="reviews">${revs.slice(0, 2).map(reviewItem).join("")}</div>` : empty(isMe ? "Suas reviews aparecem aqui." : "Nenhuma review ainda.")}</section>`;
     const side = `
-      ${card("Jogando agora", playing.length ? `<div class="pplay">${playing.slice(0, 3).map((e) => { const g = gameById(e.game_id); return g ? `<a href="#/jogo/${g.id}" class="pp-r">${cover(g, "c-xs", { link: false })}<span><b>${esc(g.title)}</b><small>${e.hours ? `${fmt(+e.hours)} h` : "começou " + ago(e.updated_at)}</small></span></a>` : ""; }).join("")}</div>` : empty("Nenhum jogo no momento."), { ico: "pad", cls: "compact" })}
+      ${(() => { const nl = nowList(m.id).slice(0, 4); return card("Jogando agora", nl.length ? `<div class="pplay">${nl.map((x) => `${x.g ? `<a href="#/jogo/${x.g.id}" class="pp-r">` : `<div class="pp-r">`}${nowCover(x)}<span><b>${esc(x.name)}</b><small>${x.live ? `<span class="live">● </span>` : ""}${esc(x.sub)}</small></span>${x.g ? "</a>" : "</div>"}`).join("")}</div>` : empty("Nenhum jogo no momento."), { ico: "pad", cls: "compact" }); })()}
       ${card("Conquistas", `<div class="pach-l">${levelBadge(m.id, true)}<div><span class="meter"><i style="width:${lv.pct}%"></i></span><small>${count.conquistas} de ${ach.length} desbloqueadas</small></div></div>${got.length ? `<div class="pach">${got.slice(0, 6).map((a) => `<span class="pach-i r-${a.rarity}" data-tip="${esc(a.name)} · ${esc(a.desc)}">${a.icon}</span>`).join("")}</div>` : ""}`, { ico: "spark", cls: "compact", extra: `<button class="card-link" data-action="prof-tab" data-k="conquistas">Ver ${icon("chev")}</button>` })}
       ${(() => {
         if (isMe) { const l = S.members.filter((o) => o.id !== m.id).map((o) => ({ o, a: affinity(m.id, o.id) })).filter((x) => x.a).sort((x, z) => z.a.pct - x.a.pct);

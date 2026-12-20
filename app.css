@@ -1293,3 +1293,4 @@ a.t4-slot:hover { border-color: var(--accent); color: var(--accent-2); }
 .ntf-l { display: flex; flex-direction: column; gap: 2px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
 .ntf-l .fl-i { padding: 10px 12px; }
 .bell-box { max-height: min(460px, 70vh); }
+.live { color: #34d399; font-weight: 800; }

@@ -26,6 +26,7 @@ Deno.serve(async (req) => {
     if (body.action === "prices") return json(await prices(body.appids));
     if (body.action === "library") return json(await library(String(body.profile ?? "")));
     if (body.action === "details") return json(await details(Number(body.appid)));
+    if (body.action === "social") return json(await social(body.steamids));
     if (body.action === "achievements") return json(await achievements(String(body.steamid ?? ""), body.appids));
     return json({ error: "Ação desconhecida." }, 400);
   } catch (e) {
@@ -145,4 +146,27 @@ async function library(profile: string) {
       last_played: g.rtime_last_played ? new Date(g.rtime_last_played * 1000).toISOString() : null,
     })),
   };
+}
+
+/* ---------- o que a galera está jogando (agora e nas últimas 2 semanas) ---------- */
+async function social(steamids: unknown) {
+  const ids = [...new Set((Array.isArray(steamids) ? steamids : []).map(String).filter((x) => /^\d{17}$/.test(x)))].slice(0, 20);
+  if (!ids.length) return { players: {} };
+  const sum = await fetch(`https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?key=${KEY()}&steamids=${ids.join(",")}`).then((r) => r.json()).catch(() => null);
+  const byId: Record<string, { ingame: { appid: number; name: string } | null; online: boolean; recent: unknown[] }> = {};
+  for (const p of sum?.response?.players ?? []) {
+    byId[p.steamid] = {
+      ingame: p.gameid ? { appid: Number(p.gameid), name: String(p.gameextrainfo ?? "") } : null,
+      online: Number(p.personastate) > 0,
+      recent: [],
+    };
+  }
+  await Promise.all(ids.map(async (id) => {
+    const d = await fetch(`https://api.steampowered.com/IPlayerService/GetRecentlyPlayedGames/v1/?key=${KEY()}&steamid=${id}&count=5&format=json`).then((r) => r.json()).catch(() => null);
+    const games = d?.response?.games;
+    (byId[id] ||= { ingame: null, online: false, recent: [] }).recent = Array.isArray(games)
+      ? games.map((g: { appid: number; name?: string; playtime_2weeks?: number; playtime_forever?: number }) => ({ appid: g.appid, name: g.name ?? `App ${g.appid}`, two_weeks: g.playtime_2weeks ?? 0, total: g.playtime_forever ?? 0 }))
+      : [];
+  }));
+  return { players: byId };
 }
