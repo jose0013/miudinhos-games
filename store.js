@@ -1,5 +1,5 @@
 // Camada de dados: "demo" (salva no navegador) ou "supabase" (online, compartilhado).
-import { CONFIG } from "./config.js?v=20261220d";
+import { CONFIG } from "./config.js?v=20261220e";
 
 const uid = () =>
   globalThis.crypto?.randomUUID?.() ??
@@ -67,13 +67,13 @@ function seed() {
     E("g9", "m4", null, "quero", null, "", 1),
   ];
   // notas por categoria e datas para o exemplo
-  const off = { g1: [1, 0, -1, 1, 0], g2: [0, 1, -2, 1, 1], g3: [1, 0, 1, 1, 1], g4: [0, 1, -1, 0, -1], g5: [-1, 1, 1, 1, 0], g6: [1, 0, -1, 1, 1], g7: [0, 1, -2, 0, -1], g8: [-2, 1, -3, 0, 2], g9: [0, 0, 0, 0, 0] };
+  const off = { g1: [1, 0, -1, 1, 0, 1], g2: [0, 1, -2, 1, 1, 1], g3: [1, 0, 1, 1, 1, -1], g4: [0, 1, -1, 0, -1, 0], g5: [-1, 1, 1, 1, 0, 1], g6: [1, 0, -1, 1, 1, -2], g7: [0, 1, -2, 0, -1, 1], g8: [-2, 1, -3, 0, 2, 0], g9: [0, 0, 0, 0, 0, 0] };
   const clamp = (v) => Math.max(1, Math.min(10, v));
   entries.forEach((e, i) => {
     if (e.rating != null) {
-      const o = off[e.game_id] || [0, 0, 0, 0, 0];
+      const o = off[e.game_id] || [0, 0, 0, 0, 0, 0];
       const v = o.map((d) => clamp(Math.round(e.rating) + d));
-      [e.rating_story, e.rating_gameplay, e.rating_graphics, e.rating_immersion, e.rating_content] = v;
+      [e.rating_story, e.rating_gameplay, e.rating_graphics, e.rating_immersion, e.rating_content, e.rating_experience] = v;
       e.rating = Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10;
     }
     const day = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
@@ -175,7 +175,7 @@ function createLocalStore() {
 
 export function isEmptyEntry(p) {
   return p.rating == null && !p.status && p.hours == null && !(p.review || "").trim() && !p.favorite &&
-    p.rating_story == null && p.rating_gameplay == null && p.rating_graphics == null && p.rating_immersion == null && p.rating_content == null && !p.started_on && !p.finished_on;
+    p.rating_story == null && p.rating_gameplay == null && p.rating_graphics == null && p.rating_immersion == null && p.rating_content == null && p.rating_experience == null && !p.started_on && !p.finished_on;
 }
 
 /* ---------------- Supabase (online) ---------------- */
@@ -234,14 +234,17 @@ async function createSupabaseStore() {
       if (isEmptyEntry(patch)) {
         ok(await sb.from("entries").delete().eq("game_id", game_id).eq("user_id", meId));
       } else {
-        const row = { game_id, user_id: meId, ...patch, updated_at: now() };
-        const res = await sb.from("entries").upsert(row);
-        // banco ainda sem a atualização 8: salva sem Imersão e Conteúdo em vez de dar erro
-        if (res.error && /rating_(immersion|content)/.test(res.error.message || "")) {
-          console.warn("Rode supabase/atualizacao-8.sql para salvar Imersão e Conteúdo.");
-          const { rating_immersion, rating_content, ...rest } = row;
-          ok(await sb.from("entries").upsert(rest));
-        } else ok(res);
+        let row = { game_id, user_id: meId, ...patch, updated_at: now() };
+        let res = await sb.from("entries").upsert(row);
+        // banco ainda sem a atualização mais nova: salva sem o critério que falta em vez de dar erro
+        for (let i = 0; i < 4 && res.error; i++) {
+          const col = (res.error.message || "").match(/rating_[a-z]+/)?.[0];
+          if (!col || !(col in row) || ["rating_story", "rating_gameplay", "rating_graphics"].includes(col)) break;
+          console.warn(`O banco ainda não tem a coluna ${col}: rode a atualização SQL mais nova.`);
+          const { [col]: _omit, ...rest } = row; row = rest;
+          res = await sb.from("entries").upsert(row);
+        }
+        ok(res);
       }
     },
     async addComment(game_id, body) { ok(await sb.from("comments").insert({ game_id, user_id: meId, body })); },

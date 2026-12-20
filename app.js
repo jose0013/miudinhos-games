@@ -3,9 +3,9 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261220d";
-import { createStore } from "./store.js?v=20261220d";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261220d";
+import { CONFIG } from "./config.js?v=20261220e";
+import { createStore } from "./store.js?v=20261220e";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261220e";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -19,7 +19,7 @@ const STATUS = {
 const LIB_STATUS = Object.keys(STATUS);
 const PLAYED = ["jogando", "zerado", "pausado", "largado"]; // só jogos que você jogou podem ser avaliados
 const WISH = ["quero", "comprar"]; // lista de desejos: não é avaliação
-const CATS = [["rating_story", "História", "História"], ["rating_gameplay", "Diversão", "Diversão"], ["rating_graphics", "Beleza visual", "Visual"], ["rating_immersion", "Imersão", "Imersão"], ["rating_content", "Conteúdo", "Conteúdo"]];
+const CATS = [["rating_story", "História", "História"], ["rating_gameplay", "Diversão", "Diversão"], ["rating_graphics", "Beleza visual", "Visual"], ["rating_immersion", "Imersão", "Imersão"], ["rating_content", "Conteúdo", "Conteúdo"], ["rating_experience", "Experiência", "Experiência"]];
 const PLATFORM_OPTS = ["PC", "PlayStation", "Xbox", "Nintendo Switch", "Celular"];
 const EMOJIS = ["🎮", "🐉", "🦊", "👾", "🍄", "🐸", "🤖", "🧙", "🐱", "🐼", "👻", "🔥", "⚡", "🌵", "🍕", "🦖", "🐙", "🦄", "💀", "🥷"];
 const COLORS = ["#a78bfa", "#40bcf4", "#ff8000", "#f43f5e", "#22c55e", "#facc15", "#ec4899", "#22d3ee"];
@@ -1119,7 +1119,7 @@ function openRateModal(gid) {
           <label>Comecei em<input type="date" name="started_on" value="${esc(mine.started_on || "")}"></label>
           <label>Zerei em<input type="date" name="finished_on" value="${esc(mine.finished_on || "")}"></label>
         </div>
-        <label>Review <small class="muted">(opcional)</small><textarea name="review" rows="4" maxlength="2000" placeholder="O que achou da história, da diversão, do visual, da imersão e do conteúdo?">${esc(mine.review || "")}</textarea></label>
+        <label>Review <small class="muted">(opcional)</small><textarea name="review" rows="4" maxlength="2000" placeholder="O que achou da história, da diversão, do visual, da imersão, do conteúdo e da experiência (bugs, desempenho)?">${esc(mine.review || "")}</textarea></label>
         <footer class="modal-f">${mine.game_id ? `<button type="button" class="btn ghost danger-t" data-action="remove-entry" data-id="${g.id}">Remover da minha lista</button>` : ""}<span class="grow"></span><button type="button" class="btn" data-action="close-modal">Cancelar</button><button class="btn primary">Salvar</button></footer>
       </form>
     </div>`;
