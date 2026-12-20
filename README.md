@@ -70,7 +70,7 @@ No Supabase, abra **Table Editor → members** e apague a linha da pessoa. Se el
 
 ## Personalizar
 - **Nome, frase e cor do site:** `config.js`.
-- **Visual:** as cores ficam no topo de `style.css`.
+- **Visual:** as cores ficam no topo de `app.css` (o tema é escolhido em `config.js`).
 
 ## Arquivos
 | Arquivo | O que é |
@@ -79,5 +79,5 @@ No Supabase, abra **Table Editor → members** e apague a linha da pessoa. Se el
 | `app.js` | Telas e funções do site |
 | `store.js` | Onde os dados são salvos (navegador ou Supabase) |
 | `config.js` | Configurações (nome do grupo, Supabase) |
-| `style.css` | Visual |
+| `app.css` | Visual (uma folha de estilo só) |
 | `supabase/schema.sql` | Criação do banco e regras de acesso |
