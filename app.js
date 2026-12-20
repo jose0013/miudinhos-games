@@ -330,7 +330,10 @@ async function boot() {
   catch (e) { $main.innerHTML = `<div class="center"><h2>Não consegui conectar</h2><p>${esc(e.message)}</p></div>`; return; }
   store.onAuthChange?.(() => start());
   window.addEventListener("hashchange", () => { closeFloat(); if (!location.hash.startsWith("#/perfil")) ui.draft = null; ui.reactPick = null; render(); window.scrollTo(0, 0); });
-  window.addEventListener("focus", () => { if (S.me && store.mode === "supabase") refresh(); });
+  window.addEventListener("focus", () => softRefresh());
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") softRefresh(); });
+  setInterval(() => { if (document.visibilityState === "visible") softRefresh(); }, 30000);
+  store.onPing?.(() => setTimeout(softRefresh, 800));
   start();
 }
 async function start() {
@@ -350,8 +353,26 @@ async function refresh() {
   S.games.forEach((g) => { g.screenshots = Array.isArray(g.screenshots) ? g.screenshots : []; g.stores = Array.isArray(g.stores) ? g.stores : []; });
   updateShell(); render();
 }
+// atualização silenciosa: busca dados novos sem atrapalhar quem está digitando
+let softBusy = false;
+const userBusy = () => !!$modal.innerHTML || !!ui.reactPick || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "");
+async function softRefresh() {
+  if (softBusy || !S.me || store.mode !== "supabase") return;
+  softBusy = true;
+  try {
+    const before = new Set(notifications().map(notifKey));
+    const data = await store.loadAll();
+    S = { entry_comments: [], entry_reactions: [], steam_library: [], ...data, me: data.members.find((m) => m.id === S.me.id) || S.me };
+    S.games.forEach((g) => { g.screenshots = Array.isArray(g.screenshots) ? g.screenshots : []; g.stores = Array.isArray(g.stores) ? g.stores : []; });
+    updateShell();
+    const fresh = notifications().filter((n) => !before.has(notifKey(n)) && String(n.t) > seenAt());
+    if (fresh.length) toast(`${fresh[0].m.name} ${fresh[0].txt} ${gameById(fresh[0].g)?.title || "um jogo"}`);
+    if (userBusy()) ui.dirty = true; else { const y = window.scrollY; render(); window.scrollTo(0, y); }
+  } catch (e) { console.warn("Atualização:", e.message); }
+  softBusy = false;
+}
 async function act(fn, okMsg) {
-  try { await fn(); await refresh(); if (okMsg) toast(okMsg); }
+  try { await fn(); await refresh(); store.ping?.(); if (okMsg) toast(okMsg); }
   catch (e) { toast("Erro: " + e.message); }
 }
 
@@ -646,7 +667,8 @@ function feedPost(e) {
   const g = gameById(e.game_id), m = member(e.user_id);
   if (!g) return "";
   const cmts = feedCommentsOf(e), open = ui.openThreads.has(entryKey(e)), rev = (e.review || "").trim();
-  return `<article class="post">
+  const shown = open ? cmts : cmts.slice(-2);
+  return `<article class="post" id="post-${e.game_id}-${e.user_id}">
     <header class="post-h">${avatar(m, "md")}<p>${memberLink(m)} ${headline(e, g)}<small>${ago(e.updated_at)}</small></p></header>
     <div class="post-b">
       ${cover(g, "c-post")}
@@ -659,7 +681,7 @@ function feedPost(e) {
       </div>
     </div>
     ${reactionBar(e)}
-    ${open ? `<div class="thread">${cmts.map((c) => `<div class="cmt">${avatar(member(c.user_id), "xs")}<p>${memberLink(member(c.user_id))} <small>${ago(c.created_at)}</small><span>${esc(c.body)}</span></p>${c.user_id === S.me.id ? `<button class="ibtn sm" title="Apagar" data-action="delete-feed-comment" data-id="${c.id}">${icon("x")}</button>` : ""}</div>`).join("")}
+    ${open || cmts.length ? `<div class="thread">${!open && cmts.length > shown.length ? `<button class="linkbtn" data-action="thread" data-k="${entryKey(e)}">Ver todos os ${cmts.length} comentários</button>` : ""}${shown.map((c) => `<div class="cmt">${avatar(member(c.user_id), "xs")}<p>${memberLink(member(c.user_id))} <small>${ago(c.created_at)}</small><span>${esc(c.body)}</span></p>${c.user_id === S.me.id ? `<button class="ibtn sm" title="Apagar" data-action="delete-feed-comment" data-id="${c.id}">${icon("x")}</button>` : ""}</div>`).join("")}
       <form data-form="feed-comment" data-g="${e.game_id}" data-u="${e.user_id}" class="cmt-form"><input name="body" maxlength="1000" required placeholder="Escreva um comentário…" aria-label="Comentário"><button class="btn primary sm">Enviar</button></form></div>` : ""}
   </article>`;
 }
@@ -1164,7 +1186,7 @@ function resizeImage(file, w, h, quality) {
 }
 
 /* ============================ janelas ============================ */
-const closeModal = () => { $modal.innerHTML = ""; };
+const closeModal = () => { $modal.innerHTML = ""; if (ui.dirty) { ui.dirty = false; render(); } };
 const onbKey = () => `miudinhos-boas-vindas-${S.me?.id}`;
 function maybeOnboarding() {
   if (!S.me || S.me.steam_id || libOf(S.me.id).length) return;
@@ -1268,13 +1290,15 @@ function ask(msg, okLabel = "Confirmar") {
 }
 
 /* ============================ notificações ============================ */
+const notifKey = (n) => `${n.t}|${n.m.id}|${n.g}|${n.txt}`;
 const seenKey = () => `miudinhos-visto-${S.me?.id}`;
 function notifications() {
   const mine = (x) => x.entry_user === S.me.id && x.user_id !== S.me.id;
   return [
-    ...S.entry_reactions.filter(mine).map((l) => ({ t: l.created_at, m: member(l.user_id), txt: `reagiu ${l.emoji} à sua avaliação de`, g: l.game_id })),
-    ...S.entry_comments.filter(mine).map((c) => ({ t: c.created_at, m: member(c.user_id), txt: `comentou “${c.body.slice(0, 60)}” em`, g: c.game_id })),
-    ...S.comments.filter((c) => c.user_id !== S.me.id && myEntry(c.game_id)).map((c) => ({ t: c.created_at, m: member(c.user_id), txt: "comentou em", g: c.game_id })),
+    ...S.entry_reactions.filter(mine).map((l) => ({ t: l.created_at, m: member(l.user_id), txt: `reagiu ${l.emoji} à sua avaliação de`, g: l.game_id, u: S.me.id })),
+    ...S.entry_comments.filter(mine).map((c) => ({ t: c.created_at, m: member(c.user_id), txt: `comentou “${c.body.slice(0, 60)}” na sua avaliação de`, g: c.game_id, u: S.me.id })),
+    ...S.entry_comments.filter((c) => c.entry_user !== S.me.id && c.user_id !== S.me.id && S.entry_comments.some((x) => x.user_id === S.me.id && x.game_id === c.game_id && x.entry_user === c.entry_user && String(x.created_at) < String(c.created_at))).map((c) => ({ t: c.created_at, m: member(c.user_id), txt: `também comentou “${c.body.slice(0, 60)}” na avaliação de ${member(c.entry_user).name} de`, g: c.game_id, u: c.entry_user })),
+    ...S.comments.filter((c) => c.user_id !== S.me.id && myEntry(c.game_id)).map((c) => ({ t: c.created_at, m: member(c.user_id), txt: "comentou na página de", g: c.game_id, page: true })),
   ].sort((a, b) => String(b.t).localeCompare(String(a.t))).slice(0, 20);
 }
 const seenAt = () => { try { return localStorage.getItem(seenKey()) || ""; } catch { return ""; } };
@@ -1287,7 +1311,7 @@ function toggleBell() {
   const box = document.getElementById("bell-box");
   if (!box.hidden) { box.hidden = true; return; }
   const list = notifications(), seen = seenAt();
-  box.innerHTML = `<div class="fl-h">Notificações</div>${list.length ? list.map((x) => `<a href="#/jogo/${x.g}" class="fl-i ${String(x.t) > seen ? "new" : ""}">${avatar(x.m, "sm")}<span class="fl-t"><span><b>${esc(x.m.name)}</b> ${esc(x.txt)} <b>${esc(gameById(x.g)?.title || "um jogo")}</b></span><small>${ago(x.t)}</small></span></a>`).join("") : `<p class="fl-none">Nada novo por aqui.</p>`}`;
+  box.innerHTML = `<div class="fl-h">Notificações</div>${list.length ? list.map((x) => `<a href="${x.page ? `#/jogo/${x.g}` : "#/feed"}" ${x.page ? "" : `data-action="open-post" data-k="${x.g}|${x.u}"`} class="fl-i ${String(x.t) > seen ? "new" : ""}">${avatar(x.m, "sm")}<span class="fl-t"><span><b>${esc(x.m.name)}</b> ${esc(x.txt)} <b>${esc(gameById(x.g)?.title || "um jogo")}</b></span><small>${ago(x.t)}</small></span></a>`).join("") : `<p class="fl-none">Nada novo por aqui.</p>`}`;
   box.hidden = false;
   try { localStorage.setItem(seenKey(), new Date().toISOString()); } catch {}
   updateBell();
@@ -1339,6 +1363,14 @@ document.addEventListener("click", async (ev) => {
     }
     case "share-retro": return copy(ui.retroText || "", "Resumo copiado! Cole no grupo de vocês.");
     case "bell": return toggleBell();
+    case "open-post": {
+      ev.preventDefault();
+      document.getElementById("bell-box")?.setAttribute("hidden", "");
+      ui.feedTab = ""; ui.feedLimit = Math.max(ui.feedLimit, 200); ui.openThreads.add(el.dataset.k);
+      if (location.hash !== "#/feed") location.hash = "#/feed"; else render();
+      setTimeout(() => { const post = document.getElementById("post-" + el.dataset.k.replace("|", "-")); post?.scrollIntoView({ block: "center" }); post?.classList.add("flash"); }, 120);
+      return;
+    }
     case "clear-img": ui.draft = { ...(ui.draft || {}), [el.dataset.k]: null }; return render();
     case "want": { const e = myEntry(id); return act(() => store.saveEntry(id, { ...(e || {}), status: el.dataset.s || null }), el.dataset.s ? `Adicionado: ${STATUS[el.dataset.s].label}` : "Tirado da sua lista"); }
     case "import-steam": return importSteam(el);

@@ -278,9 +278,13 @@ async function createSupabaseStore() {
       try {
         const ch = (this._presence = sb.channel("online", { config: { presence: { key: uid } } }));
         ch.on("presence", { event: "sync" }, () => cb(Object.keys(ch.presenceState())))
+          .on("broadcast", { event: "mudou" }, () => this._onPing?.())
           .subscribe(async (st) => { if (st === "SUBSCRIBED") await ch.track({ at: Date.now() }).catch(() => {}); });
       } catch (e) { console.warn("Presença indisponível:", e.message); }
     },
+    // avisa os outros membros online que algo mudou (comentário, reação, nota)
+    ping() { try { this._presence?.send({ type: "broadcast", event: "mudou", payload: {} }); } catch {} },
+    onPing(cb) { this._onPing = cb; },
     onAuthChange(cb) {
       let last;
       sb.auth.onAuthStateChange((_ev, session) => {

@@ -664,3 +664,6 @@ details.alt[open] summary { margin-bottom: 14px; }
 .split-side .donut { grid-template-columns: 104px minmax(0, 1fr); gap: 14px; }
 .split-side .dn-ring { width: 104px; }
 @media (max-width: 720px) { .tiles > .tile:last-child:nth-child(odd) { grid-column: 1 / -1; } }
+.thread > .linkbtn { align-self: flex-start; font-size: .8rem; }
+.post.flash { animation: flash 1.6s ease-out; }
+@keyframes flash { 0%, 30% { box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
