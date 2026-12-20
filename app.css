@@ -1286,3 +1286,10 @@ a.t4-slot:hover { border-color: var(--accent); color: var(--accent-2); }
 @media (max-width: 900px) { .phls { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pgoals { grid-template-columns: 1fr; } }
 .pgoals .gm-r { margin: 0; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
 @media (max-width: 900px) { .phls > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
+.fl-all { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 4px; padding: 10px; border-top: 1px solid var(--line); font-size: .82rem; font-weight: 600; color: var(--accent-2); }
+.fl-all:hover { color: var(--text); }
+.fl-all .ico { width: 14px; height: 14px; }
+.ntf-g { display: flex; flex-direction: column; gap: 8px; }
+.ntf-l { display: flex; flex-direction: column; gap: 2px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
+.ntf-l .fl-i { padding: 10px 12px; }
+.bell-box { max-height: min(460px, 70vh); }

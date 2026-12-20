@@ -3,9 +3,9 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261221i";
-import { createStore } from "./store.js?v=20261221i";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261221i";
+import { CONFIG } from "./config.js?v=20261221j";
+import { createStore } from "./store.js?v=20261221j";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261221j";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -733,10 +733,13 @@ function updateShell() {
 function render() {
   if (!S.me) return;
   const [, view = "", id, sub] = location.hash.slice(1).split("/");
+  // página de notificações: destaca o que era novo ao entrar e marca tudo como visto
+  if (view !== "notificacoes") ui.notifSeen = null;
+  else if (ui.notifSeen == null) { ui.notifSeen = seenAt(); try { localStorage.setItem(seenKey(), new Date().toISOString()); } catch {} setTimeout(updateBell, 0); }
   const V = {
     "": viewMyDash, me: () => viewMember(S.me.id), eu: (s) => (s === "stats" ? viewMyStats() : s === "retro" ? viewMyRetro() : viewMyDash()), meus: (st) => viewMyGames(st ?? ""),
     grupo: viewGroupDash, feed: viewFeed, jogos: viewGroupGames, rankings: viewRankings, stats: viewGroupStats, desejos: viewWishlist, desafios: viewChallenges, listas: viewLists, metas: (t) => viewGoals(t), retro: viewGroupRetro, sorteio: viewDraw,
-    amigos: viewFriends, membro: viewMember, comparar: viewCompare, jogo: viewGame, perfil: viewEditProfile, mais: viewMore,
+    notificacoes: viewNotifs, amigos: viewFriends, membro: viewMember, comparar: viewCompare, jogo: viewGame, perfil: viewEditProfile, mais: viewMore,
     // endereços antigos
     biblioteca: () => viewGroupGames(), backlog: viewWishlist, membros: viewFriends,
   };
@@ -2083,7 +2086,7 @@ function promoNotifs() {
 }
 function queueWishPrices() { if (store?.mode === "supabase") entriesBy(S.me.id).filter((e) => WISH.includes(e.status)).forEach((e) => priceTag(steamId(gameById(e.game_id)))); }
 const seenKey = () => `miudinhos-visto-${S.me?.id}`;
-function notifications() {
+function notifications(limit = 20) {
   const mine = (x) => x.entry_user === S.me.id && x.user_id !== S.me.id;
   return [
     ...S.entry_reactions.filter(mine).map((l) => ({ t: l.created_at, m: member(l.user_id), txt: `reagiu ${l.emoji} à sua avaliação de`, g: l.game_id, u: S.me.id })),
@@ -2092,19 +2095,35 @@ function notifications() {
     ...S.comments.filter((c) => c.user_id !== S.me.id && myEntry(c.game_id)).map((c) => ({ t: c.created_at, m: member(c.user_id), txt: "comentou na página de", g: c.game_id, page: true })),
     ...(S.goal_members || []).filter((x) => x.user_id === S.me.id && x.status === "convidado" && x.invited_by !== S.me.id).map((x) => { const gl = S.goals.find((q) => q.id === x.goal_id); return gl && goalStatus(gl) === "ativa" ? { t: x.created_at, m: member(x.invited_by || gl.created_by), txt: "te convidou para a meta", goal: gl } : null; }).filter(Boolean),
     ...promoNotifs(),
-  ].sort((a, b) => String(b.t).localeCompare(String(a.t))).slice(0, 20);
+  ].map((x) => ({ ...x, kind: x.goal ? "metas" : x.m === STEAM_BOT ? "promos" : /^reagiu/.test(x.txt) ? "reacoes" : "comentarios" }))
+    .sort((a, b) => String(b.t).localeCompare(String(a.t))).slice(0, limit || undefined);
+}
+// uma linha de notificação (sininho e página de notificações)
+const notifRow = (x, seen) => `<a href="${x.goal ? "#/metas/convites" : x.page ? `#/jogo/${x.g}` : "#/feed"}" ${x.page || x.goal ? "" : `data-action="open-post" data-k="${x.g}|${x.u}"`} class="fl-i ${String(x.t) > seen ? "new" : ""}">${avatar(x.m, "sm")}<span class="fl-t"><span><b>${esc(x.m.name)}</b> ${esc(x.txt)} <b>${esc(x.goal ? `“${x.goal.title}”` : gameById(x.g)?.title || "um jogo")}</b></span><small>${ago(x.t)}</small></span></a>`;
+const NOTIF_TABS = [["", "Tudo"], ["comentarios", "Comentários"], ["reacoes", "Reações"], ["metas", "Convites de metas"], ["promos", "Promoções"]];
+function viewNotifs() {
+  const all = notifications(0), seen = ui.notifSeen ?? "", f = NOTIF_TABS.some(([k]) => k === ui.notifTab) ? ui.notifTab : "";
+  const list = all.filter((x) => !f || x.kind === f), shown = list.slice(0, ui.notifLimit || 50);
+  const day = (t) => { const d = new Date(t), today = new Date(); today.setHours(0, 0, 0, 0); const diff = Math.floor((today - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+    return diff <= 0 ? "Hoje" : diff === 1 ? "Ontem" : diff < 7 ? "Esta semana" : diff < 31 ? "Este mês" : d.toLocaleDateString("pt-BR", { month: "long", year: "numeric" }).replace(/^./, (c) => c.toUpperCase()); };
+  const groups = []; shown.forEach((x) => { const k = day(x.t); (groups.at(-1)?.[0] === k ? groups.at(-1)[1] : (groups.push([k, []]), groups.at(-1)[1])).push(x); });
+  const nOf = (k) => all.filter((x) => !k || x.kind === k).length;
+  return `${pageHead("eu", "Notificações", `${all.length} no total · ${all.filter((x) => String(x.t) > seen).length} novas desde a última vez que você abriu o sininho`)}
+    <div class="tabs">${NOTIF_TABS.filter(([k]) => !k || nOf(k)).map(([k, l]) => `<button class="tab ${f === k ? "on" : ""}" data-action="pick" data-k="notifTab" data-id="${k}">${l}<span class="tab-n">${nOf(k)}</span></button>`).join("")}</div>
+    ${groups.length ? groups.map(([k, xs]) => `<section class="ntf-g"><h3 class="set-h">${k}</h3><div class="ntf-l">${xs.map((x) => notifRow(x, seen)).join("")}</div></section>`).join("") : empty("Nenhuma notificação aqui.")}
+    ${list.length > shown.length ? `<div class="more"><button class="btn" data-action="notif-more">Mostrar mais (${list.length - shown.length})</button></div>` : ""}`;
 }
 const seenAt = () => { try { return localStorage.getItem(seenKey()) || ""; } catch { return ""; } };
 function updateBell() {
   const el = document.getElementById("bell-n"); if (!el || !S.me) return;
-  const n = notifications().filter((x) => String(x.t) > seenAt()).length;
+  const n = notifications(0).filter((x) => String(x.t) > seenAt()).length;
   el.textContent = n > 9 ? "9+" : n || ""; el.hidden = !n;
 }
 function toggleBell() {
   const box = document.getElementById("bell-box");
   if (!box.hidden) { box.hidden = true; return; }
-  const list = notifications(), seen = seenAt();
-  box.innerHTML = `<div class="fl-h">Notificações</div>${list.length ? list.map((x) => `<a href="${x.goal ? "#/metas/convites" : x.page ? `#/jogo/${x.g}` : "#/feed"}" ${x.page || x.goal ? "" : `data-action="open-post" data-k="${x.g}|${x.u}"`} class="fl-i ${String(x.t) > seen ? "new" : ""}">${avatar(x.m, "sm")}<span class="fl-t"><span><b>${esc(x.m.name)}</b> ${esc(x.txt)} <b>${esc(x.goal ? `“${x.goal.title}”` : gameById(x.g)?.title || "um jogo")}</b></span><small>${ago(x.t)}</small></span></a>`).join("") : `<p class="fl-none">Nada novo por aqui.</p>`}`;
+  const list = notifications(6), seen = seenAt();
+  box.innerHTML = `<div class="fl-h">Notificações</div>${list.length ? list.map((x) => notifRow(x, seen)).join("") : `<p class="fl-none">Nada novo por aqui.</p>`}<a href="#/notificacoes" class="fl-all">Ver todas as notificações ${icon("chev")}</a>`;
   box.hidden = false;
   try { localStorage.setItem(seenKey(), new Date().toISOString()); } catch {}
   updateBell();
@@ -2115,7 +2134,7 @@ async function copy(txt, ok) { try { await navigator.clipboard.writeText(txt); t
 const setUi = (k, v, extra = {}) => { ui[k] = v; Object.assign(ui, extra); render(); };
 document.addEventListener("click", async (ev) => {
   if (!ev.target.closest(".search")) document.getElementById("gresults")?.setAttribute("hidden", "");
-  if (!ev.target.closest(".bell")) document.getElementById("bell-box")?.setAttribute("hidden", "");
+  if (!ev.target.closest(".bell") || ev.target.closest("#bell-box a")) document.getElementById("bell-box")?.setAttribute("hidden", "");
   if (ui.reactPick && !ev.target.closest(".rx-wrap")) { ui.reactPick = null; document.querySelectorAll(".rx-pick").forEach((x) => x.remove()); }
   const el = ev.target.closest("[data-action]");
   if (!el) return;
@@ -2208,6 +2227,7 @@ document.addEventListener("click", async (ev) => {
       return;
     }
     case "clear-img": return act(() => store.updateMe({ [el.dataset.k]: null }), "Removido");
+    case "notif-more": ui.notifLimit = (ui.notifLimit || 50) + 50; return render();
     case "set-tab": ui.setTab = el.dataset.k; return render();
     case "set-me": return act(() => store.updateMe({ [el.dataset.k]: el.dataset.v || null }), "Salvo");
     case "title-feat": return act(() => store.updateMe({ featured_title: S.me.featured_title === id ? null : id }), S.me.featured_title === id ? "Destaque removido" : "Título em destaque");
