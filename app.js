@@ -8,7 +8,11 @@ const STATUS = {
   zerado: { label: "Zerado", short: "Zerados" },
   largado: { label: "Larguei", short: "Largados" },
   quero: { label: "Quero jogar", short: "Quero jogar" },
+  comprar: { label: "Quero comprar", short: "Quero comprar" },
 };
+// as três notas de cada jogo; a nota final é a média delas
+const CATS = [["rating_story", "História", "Hist"], ["rating_gameplay", "Gameplay", "Gplay"], ["rating_graphics", "Gráficos", "Gráf"]];
+const PLATFORM_OPTS = ["PC", "PlayStation", "Xbox", "Nintendo Switch", "Celular"];
 const EMOJIS = ["🎮", "🐉", "🦊", "👾", "🍄", "🐸", "🤖", "🧙", "🐱", "🐼", "👻", "🔥", "⚡", "🌵", "🍕", "🦖", "🐙", "🦄", "💀", "🥷"];
 const COLORS = ["#00e054", "#40bcf4", "#ff8000", "#f43f5e", "#a78bfa", "#facc15", "#ec4899", "#22d3ee"];
 const ICON = {
@@ -22,13 +26,14 @@ const ICON = {
   heart: '<path d="M12 20s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9z"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H4v1a4 4 0 0 0 4 4M16 6h4v1a4 4 0 0 1-4 4M12 13v4M8 21h8M9 17h6"/>',
 };
 const icon = (n, cls = "") => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 
 /* ================= estado ================= */
 let store;
 let S = { me: null, members: [], games: [], entries: [], comments: [] };
-const ui = { q: "", genre: "", sort: "media", mine: "", shelf: "jogando", drawPeople: null, drawMode: "algum", drawResult: null, descOpen: false };
+const ui = { q: "", genre: "", sort: "media", mine: "", shelf: "jogando", drawPeople: null, drawMode: "algum", drawResult: null, descOpen: false, rankCat: "rating", listTab: "quero" };
 const $top = document.getElementById("top");
 const $main = document.getElementById("main");
 const $modal = document.getElementById("modal");
@@ -42,6 +47,9 @@ const safeUrl = (u) => (/^https?:\/\//i.test(u || "") ? u : "");
 const arr = (v) => (Array.isArray(v) ? v : []);
 // imagem de fundo num atributo style, com o endereço protegido
 const bgVar = (u, prop = "--bg") => (safeUrl(u) ? `${prop}:url(&quot;${esc(encodeURI(safeUrl(u)))}&quot;)` : "");
+const fmtInt = (n) => (n == null ? "–" : String(Math.round(+n * 10) / 10).replace(".", ","));
+const fmtDate = (d) => (d ? new Date(String(d).slice(0, 10) + "T12:00").toLocaleDateString("pt-BR") : "");
+const todayISO = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; };
 const year = (g) => (g.released ? String(g.released).slice(0, 4) : "");
 const member = (id) => S.members.find((m) => m.id === id) || { id, name: "Ex-membro", emoji: "👻", color: "#666666" };
 const gameById = (id) => S.games.find((g) => g.id === id);
@@ -50,6 +58,14 @@ const entriesBy = (uid) => S.entries.filter((e) => e.user_id === uid);
 const myEntry = (gid) => S.entries.find((e) => e.game_id === gid && e.user_id === S.me.id);
 const rated = (gid) => entriesOf(gid).filter((e) => e.rating != null);
 const gameAvg = (gid) => avg(rated(gid).map((e) => +e.rating));
+const catAvg = (gid, key) => avg(entriesOf(gid).filter((e) => e[key] != null).map((e) => +e[key]));
+// gêneros dos jogos que alguém jogou (jogando, zerado, largado ou com nota); uid = só de uma pessoa
+function genreCounts(uid) {
+  const c = {};
+  S.entries.filter((e) => (!uid || e.user_id === uid) && (e.rating != null || ["jogando", "zerado", "largado"].includes(e.status)))
+    .forEach((e) => (gameById(e.game_id)?.genre || "").split(",").map((x) => x.trim()).filter(Boolean).forEach((g) => { c[g] = (c[g] || 0) + 1; }));
+  return Object.entries(c).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
 const spread = (gid) => { const r = rated(gid).map((e) => +e.rating); return r.length > 1 ? Math.max(...r) - Math.min(...r) : 0; };
 const hue = (str) => { let h = 0; for (const c of str) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 const initials = (t) => t.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
@@ -219,9 +235,9 @@ function renderJoin(suggestedName) {
 const NAV = [
   ["", "Início", "home"],
   ["jogos", "Jogos", "grid"],
+  ["rankings", "Rankings", "trophy"],
   ["membros", "Galera", "users"],
-  ["backlog", "Backlog", "list"],
-  ["sorteio", "Sorteio", "dice"],
+  ["backlog", "Listas", "list"],
   ["stats", "Stats", "chart"],
 ];
 
@@ -306,8 +322,8 @@ async function addFromRawg(id, btn) {
 function render() {
   if (!S.me) return;
   const [, view = "", id] = location.hash.slice(1).split("/");
-  const views = { "": viewHome, jogos: viewGames, jogo: viewGame, membros: viewMembers, membro: viewMember, backlog: viewBacklog, sorteio: viewDraw, stats: viewStats, perfil: viewProfile };
-  const active = view === "jogo" ? "jogos" : view === "membro" ? "membros" : view;
+  const views = { "": viewHome, jogos: viewGames, jogo: viewGame, membros: viewMembers, membro: viewMember, backlog: viewBacklog, sorteio: viewDraw, stats: viewStats, perfil: viewProfile, rankings: viewRankings, comparar: viewCompare };
+  const active = view === "jogo" ? "jogos" : view === "membro" || view === "comparar" ? "membros" : view === "sorteio" ? "backlog" : view;
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("active", a.dataset.nav === active));
   $main.innerHTML = (views[view] || viewHome)(id) + footer();
   if (view === "jogos" && ui.focusSearch) {
@@ -317,7 +333,7 @@ function render() {
 }
 const footer = () => `<footer class="foot">${esc(CONFIG.groupName)} · feito pela galera${hasRawg() ? ` · dados de jogos: <a href="https://rawg.io" target="_blank" rel="noopener">RAWG</a>` : ""} · <a href="privacidade.html">Privacidade</a></footer>`;
 
-/* ================= início ================= */
+/* ================= início (dashboard) ================= */
 function activityItems(limit = 12) {
   return [
     ...S.entries.filter((e) => e.rating != null || e.status || (e.review || "").trim()).map((e) => ({ t: e.updated_at, kind: "entry", e })),
@@ -329,10 +345,10 @@ function activityRow(a) {
   if (a.kind === "entry") {
     const { e } = a, m = member(e.user_id), g = gameById(e.game_id);
     if (!g) return "";
-    const verb = (e.review || "").trim() ? "escreveu sobre" : e.rating != null ? "avaliou" : e.status === "zerado" ? "zerou" : e.status === "jogando" ? "começou" : e.status === "largado" ? "largou" : "quer jogar";
+    const verb = (e.review || "").trim() ? "escreveu sobre" : e.rating != null ? "avaliou" : e.status === "zerado" ? "zerou" : e.status === "jogando" ? "começou" : e.status === "largado" ? "largou" : e.status === "comprar" ? "quer comprar" : "quer jogar";
     return `<div class="act">${poster(g, { cls: "sm" })}<div class="act-body">
       <div class="act-line">${avatar(m, "sm")} ${memberLink(m)} <span class="muted">${verb}</span> ${gameLink(g.id)} ${e.favorite ? `<span class="fav-mini" title="Favorito">${icon("heart")}</span>` : ""}</div>
-      ${e.rating != null ? stars(e.rating) : ""}
+      ${e.rating != null ? `<div class="row tight">${stars(e.rating)} ${catChips(e)}</div>` : ""}
       ${(e.review || "").trim() ? `<p class="act-review">${esc(e.review.slice(0, 220))}${e.review.length > 220 ? "…" : ""}</p>` : ""}
       <span class="muted small">${ago(a.t)}</span></div></div>`;
   }
@@ -344,16 +360,61 @@ function activityRow(a) {
   const { g } = a, m = member(g.created_by);
   return `<div class="act">${poster(g, { cls: "sm" })}<div class="act-body"><div class="act-line">${avatar(m, "sm")} ${memberLink(m)} <span class="muted">adicionou</span> ${gameLink(g.id)}</div><span class="muted small">${ago(a.t)}</span></div></div>`;
 }
+// as três notas, pequenas, ao lado das estrelas
+const catChips = (e) => CATS.filter(([k]) => e[k] != null).map(([k, l, sh]) => `<span class="cat-chip" title="${l}">${sh} ${fmtInt(e[k])}</span>`).join("");
+
+function memberSummary(m) {
+  const es = entriesBy(m.id);
+  const rs = es.filter((e) => e.rating != null);
+  const playing = es.filter((e) => e.status === "jogando").sort(byDate("updated_at")).map((e) => gameById(e.game_id)).filter(Boolean);
+  const lastDone = es.filter((e) => e.status === "zerado").sort((a, b) => String(b.finished_on || b.updated_at).localeCompare(String(a.finished_on || a.updated_at)))[0];
+  const best = rs.slice().sort((a, b) => b.rating - a.rating)[0];
+  const genres = genreCounts(m.id).slice(0, 3);
+  const maxG = genres[0]?.[1] || 1;
+  return `<article class="friend" style="--c:${safeColor(m.color)}">
+    <a href="#/membro/${m.id}" class="friend-head">${avatar(m, "lg")}<div><b>${esc(m.name)}</b><span class="muted small">${es.filter((e) => e.status === "zerado").length} zerados · ${rs.length} notas · ${Math.round(es.reduce((s, e) => s + (+e.hours || 0), 0))} h</span></div>
+      <span class="friend-avg ${scoreClass(avg(rs.map((e) => +e.rating)))}" title="Média das notas que deu">${fmt(avg(rs.map((e) => +e.rating)))}</span></a>
+    <div class="friend-body">
+      <div class="friend-playing">
+        <span class="mini-label">Jogando agora</span>
+        ${playing.length ? `<div class="mini-row">${playing.slice(0, 3).map((g) => poster(g, { cls: "sm" })).join("")}</div>` : `<span class="muted small">nada no momento</span>`}
+      </div>
+      <div class="friend-facts">
+        ${lastDone ? `<div><span class="mini-label">Último zerado</span>${gameLink(lastDone.game_id)}${lastDone.finished_on ? ` <span class="muted small">${fmtDate(lastDone.finished_on)}</span>` : ""}</div>` : ""}
+        ${best ? `<div><span class="mini-label">Nota mais alta</span>${gameLink(best.game_id)} ${score(+best.rating)}</div>` : ""}
+        ${genres.length ? `<div><span class="mini-label">Gêneros que mais joga</span>${genres.map(([g, n]) => `<div class="mini-bar"><span>${esc(g)}</span><i style="width:${(n / maxG) * 100}%"></i><b>${n}</b></div>`).join("")}</div>` : ""}
+      </div>
+    </div>
+    ${m.id !== S.me.id ? `<a class="friend-cmp" href="#/comparar/${m.id}">Comparar comigo →</a>` : `<a class="friend-cmp" href="#/membro/${m.id}">Meu perfil →</a>`}
+  </article>`;
+}
+
+// gêneros mais jogados pelo grupo, com a parte de cada um (barras empilhadas)
+function groupGenreChart(limit = 8) {
+  const rows = genreCounts().slice(0, limit);
+  if (!rows.length) return empty("Os gêneros aparecem quando a galera marcar jogos como jogando, zerado ou der notas.");
+  const max = rows[0][1];
+  const per = Object.fromEntries(S.members.map((m) => [m.id, Object.fromEntries(genreCounts(m.id))]));
+  return `<div class="stack-chart">${rows.map(([g, total]) => `
+    <div class="sc-row"><span class="sc-label">${esc(g)}</span>
+      <div class="sc-track" style="width:${(total / max) * 100}%">${S.members.map((m) => per[m.id][g] ? `<i style="flex:${per[m.id][g]};--c:${safeColor(m.color)}" title="${esc(m.name)}: ${per[m.id][g]}"></i>` : "").join("")}</div>
+      <b class="sc-val">${total}</b></div>`).join("")}</div>
+    <div class="sc-key">${S.members.map((m) => `<span><i style="--c:${safeColor(m.color)}"></i>${esc(m.name)}</span>`).join("")}</div>`;
+}
 
 function viewHome() {
   const playing = S.entries.filter((e) => e.status === "jogando").sort(byDate("updated_at"));
   const featuredEntry = playing.find((e) => gameById(e.game_id)?.background_url) || playing[0];
   const featured = featuredEntry ? gameById(featuredEntry.game_id) : S.games.slice().sort(byDate("created_at"))[0];
-  const ranked = S.games.filter((g) => rated(g.id).length).sort((a, b) => gameAvg(b.id) - gameAvg(a.id)).slice(0, 10);
-  const treta = S.games.filter((g) => rated(g.id).length > 1).sort((a, b) => spread(b.id) - spread(a.id))[0];
-  const reviews = S.entries.filter((e) => (e.review || "").trim()).sort(byDate("updated_at")).slice(0, 4);
-  const playingGames = [...new Set(playing.map((e) => e.game_id))].map(gameById).filter(Boolean);
-
+  const ranked = S.games.filter((g) => rated(g.id).length).sort((a, b) => gameAvg(b.id) - gameAvg(a.id)).slice(0, 5);
+  const thisYear = String(new Date().getFullYear());
+  const totals = [
+    [S.games.length, "jogos"],
+    [S.entries.filter((e) => e.status === "zerado").length, "zerados"],
+    [S.entries.filter((e) => e.status === "zerado" && String(e.finished_on || "").startsWith(thisYear)).length, `zerados em ${thisYear}`],
+    [S.entries.filter((e) => e.rating != null).length, "notas"],
+    [Math.round(S.entries.reduce((s, e) => s + (+e.hours || 0), 0)), "horas"],
+  ];
   const hero = featured ? `
     <section class="hero" style="${bgVar(featured.background_url)}">
       <div class="hero-in">
@@ -362,7 +423,7 @@ function viewHome() {
           <span class="kicker">${featuredEntry ? `${esc(member(featuredEntry.user_id).name)} está jogando` : "Adicionado recentemente"}</span>
           <h1>${esc(featured.title)}</h1>
           <p class="muted">${esc([year(featured), featured.developers, featured.genre].filter(Boolean).join(" · "))}</p>
-          <div class="row">${gameAvg(featured.id) != null ? `${stars(gameAvg(featured.id), "lg")} <span class="muted">média do grupo ${fmt(gameAvg(featured.id))}</span>` : ""}</div>
+          ${gameAvg(featured.id) != null ? `<div class="row">${stars(gameAvg(featured.id), "lg")} <span class="muted">nota do grupo ${fmt(gameAvg(featured.id))}</span></div>` : ""}
           <a class="btn primary" href="#/jogo/${featured.id}">Ver jogo</a>
         </div>
       </div>
@@ -372,47 +433,30 @@ function viewHome() {
       <p class="muted">Comece buscando um jogo lá em cima, em “Buscar ou adicionar jogo”.</p>
     </div></div></section>`;
 
-  const totals = [
-    [S.games.length, "jogos"],
-    [S.entries.filter((e) => e.rating != null).length, "notas"],
-    [S.entries.filter((e) => e.status === "zerado").length, "zerados"],
-    [Math.round(S.entries.reduce((s, e) => s + (+e.hours || 0), 0)), "horas"],
-  ];
-
   return `${hero}
     <div class="page">
       <div class="totals">${totals.map(([n, l]) => `<div><b>${n}</b><span>${l}</span></div>`).join("")}</div>
 
-      ${playingGames.length ? `<section class="sec">
-        <h2 class="sec-title">Jogando agora</h2>
-        <div class="shelf">${playingGames.slice(0, 12).map((g) => {
-          const who = playing.filter((e) => e.game_id === g.id).map((e) => member(e.user_id));
-          return `<div class="shelf-item">${poster(g)}<div class="who-row">${who.map((m) => avatar(m, "sm")).join("")}</div></div>`;
-        }).join("")}</div>
-      </section>` : ""}
+      <section class="sec">
+        <h2 class="sec-title">A galera</h2>
+        <div class="friends">${S.members.slice().sort((a, b) => (a.id === S.me.id ? -1 : b.id === S.me.id ? 1 : 0)).map(memberSummary).join("")}</div>
+      </section>
 
-      <div class="cols">
-        <section class="sec">
-          <h2 class="sec-title">Atividade recente</h2>
-          <div class="feed">${activityItems().map(activityRow).join("") || empty("Nada por aqui ainda. Busque um jogo lá em cima e dê sua nota!")}</div>
+      <div class="cols even">
+        <section class="sec card">
+          <h2 class="sec-title">Gêneros mais jogados pelo grupo</h2>
+          ${groupGenreChart()}
         </section>
-        <aside>
-          <section class="sec">
-            <h2 class="sec-title">Top do grupo</h2>
-            ${ranked.length ? `<ol class="rank">${ranked.map((g, i) => `<li><span class="pos">${i + 1}</span>${poster(g, { cls: "xs" })}<a href="#/jogo/${g.id}" class="grow glink">${esc(g.title)}</a>${score(gameAvg(g.id))}</li>`).join("")}</ol>` : empty("Ninguém deu nota ainda.")}
-          </section>
-          ${treta ? `<section class="sec treta">
-            <h2 class="sec-title">Maior treta</h2>
-            <p><a href="#/jogo/${treta.id}" class="glink"><b>${esc(treta.title)}</b></a> divide a galera: <b>${fmt(spread(treta.id))}</b> pontos de diferença.</p>
-            ${compareBars(treta.id)}
-          </section>` : ""}
-        </aside>
+        <section class="sec card">
+          <h2 class="sec-title">Top 5 do grupo <a href="#/rankings" class="sec-more">ver rankings →</a></h2>
+          ${ranked.length ? `<ol class="rank">${ranked.map((g, i) => `<li><span class="pos">${i + 1}</span>${poster(g, { cls: "xs" })}<a href="#/jogo/${g.id}" class="grow glink">${esc(g.title)}</a><span class="who-mini">${rated(g.id).map((e) => avatar(member(e.user_id), "sm")).join("")}</span>${score(gameAvg(g.id))}</li>`).join("")}</ol>` : empty("Ninguém deu nota ainda.")}
+        </section>
       </div>
 
-      ${reviews.length ? `<section class="sec">
-        <h2 class="sec-title">Reviews recentes</h2>
-        <div class="review-grid">${reviews.map(reviewCard).join("")}</div>
-      </section>` : ""}
+      <section class="sec">
+        <h2 class="sec-title">Atividade recente</h2>
+        <div class="feed">${activityItems(10).map(activityRow).join("") || empty("Nada por aqui ainda. Busque um jogo lá em cima e dê sua nota!")}</div>
+      </section>
     </div>`;
 }
 
@@ -421,7 +465,7 @@ function reviewCard(e) {
   if (!g) return "";
   return `<article class="review-card">${poster(g, { cls: "sm" })}<div>
     <a href="#/jogo/${g.id}" class="glink"><b>${esc(g.title)}</b></a> <span class="muted small">${esc(year(g))}</span>
-    <div class="row tight">${avatar(m, "sm")} ${memberLink(m)} ${stars(e.rating, "sm")}</div>
+    <div class="row tight">${avatar(m, "sm")} ${memberLink(m)} ${stars(e.rating, "sm")} ${catChips(e)}</div>
     <p>${esc(e.review.slice(0, 280))}${e.review.length > 280 ? "…" : ""}</p></div></article>`;
 }
 
@@ -468,6 +512,18 @@ function gridItem(g) {
 }
 
 /* ================= página do jogo ================= */
+function starInput(key, label, value) {
+  const v = value != null ? Math.round(+value) : 0;
+  return `<div class="cat-row" data-cat="${key}">
+    <span class="cat-label">${label}</span>
+    <div class="star-input">
+      <span class="stars xl" data-stars style="--p:${v * 10}%"></span>
+      <input type="range" name="${key}" min="0" max="10" step="1" value="${v}" aria-label="${label}: nota de 0 a 10" data-range>
+    </div>
+    <output class="cat-out" data-out>${v ? v : "–"}</output>
+  </div>`;
+}
+
 function viewGame(id) {
   const g = gameById(id);
   if (!g) return `<div class="center-box"><h2>Jogo não encontrado</h2><a href="#/jogos" class="btn">Voltar</a></div>`;
@@ -475,14 +531,16 @@ function viewGame(id) {
   const a = gameAvg(g.id);
   const reviews = entriesOf(g.id).filter((e) => (e.review || "").trim()).sort(byDate("updated_at"));
   const comments = S.comments.filter((c) => c.game_id === g.id).sort((x, y) => String(x.created_at).localeCompare(String(y.created_at)));
-  const r = mine.rating != null ? Math.round(+mine.rating) : 0;
+  // nota antiga (antes das 3 categorias) vira o valor inicial das três
+  const legacy = mine.rating != null && CATS.every(([k]) => mine[k] == null) ? mine.rating : null;
   const shots = g.screenshots.map(safeUrl).filter(Boolean);
   const facts = [
-    g.released && ["Lançamento", new Date(g.released + "T12:00").toLocaleDateString("pt-BR")],
+    g.released && ["Lançamento", fmtDate(g.released)],
     g.developers && ["Desenvolvedora", g.developers],
     g.platform && ["Plataformas", g.platform],
     g.playtime && ["Tempo médio", `${g.playtime} h`],
   ].filter(Boolean);
+  const others = entriesOf(g.id).filter((e) => e.user_id !== S.me.id && (e.rating != null || (e.review || "").trim()));
 
   return `
     <section class="game-hero" style="${bgVar(g.background_url)}">
@@ -494,6 +552,7 @@ function viewGame(id) {
           <div class="tags">${(g.genre || "").split(",").map((x) => x.trim()).filter(Boolean).map((x) => `<span class="tag">${esc(x)}</span>`).join("")}</div>
           <div class="gh-scores">
             <div class="gh-score"><span class="big-num ${scoreClass(a)}">${fmt(a)}</span><span class="muted small">Galera<br>${rated(g.id).length} nota(s)</span></div>
+            ${CATS.map(([k, l]) => catAvg(g.id, k) != null ? `<div class="gh-score sub"><span class="mid-num">${fmt(catAvg(g.id, k))}</span><span class="muted small">${l}</span></div>` : "").join("")}
             ${g.metacritic ? `<div class="gh-score">${metaBadge(g.metacritic)}<span class="muted small">Crítica<br>Metacritic</span></div>` : ""}
             ${g.playtime ? `<div class="gh-score"><span class="big-num plain">${g.playtime}h</span><span class="muted small">Tempo<br>médio</span></div>` : ""}
           </div>
@@ -502,30 +561,46 @@ function viewGame(id) {
     </section>
 
     <div class="page game-page">
+      ${!mine.rating && others.length ? `<div class="others-said">${icon("users")}<span>${others.map((e) => `<b>${esc(member(e.user_id).name)}</b>${e.rating != null ? ` deu ${fmt(+e.rating)}` : " escreveu uma review"}`).join(" · ")}. <a href="#galera-notas" class="linklike">Ver o que acharam ↓</a></span></div>` : ""}
       <div class="cols wide-left">
         <div>
           <section class="sec card">
             <h2 class="sec-title">Minha avaliação</h2>
             <form data-form="entry" data-id="${g.id}" class="stack">
-              <div class="rate-row">
-                <div class="star-input">
-                  <span class="stars xl" data-stars style="--p:${r * 10}%"></span>
-                  <input type="range" name="rating" min="0" max="10" step="1" value="${r}" aria-label="Nota de 0 a 10" data-range>
-                </div>
-                <output data-out class="rate-out">${r ? `${r}/10` : "Toque nas estrelas"}</output>
+              <div class="status-pick">
+                ${Object.entries(STATUS).map(([k, s]) => `<label><input type="radio" name="status" value="${k}" ${mine.status === k ? "checked" : ""} data-status><span class="st-${k}">${s.label}</span></label>`).join("")}
+                <label><input type="radio" name="status" value="" ${!mine.status ? "checked" : ""} data-status><span>Nenhum</span></label>
+              </div>
+              <div class="cats">
+                ${CATS.map(([k, l]) => starInput(k, l, mine[k] ?? legacy)).join("")}
+              </div>
+              <div class="overall-row">
+                <span>Minha nota</span><b data-overall class="score ${scoreClass(mine.rating)}">${fmt(mine.rating)}</b>
+                <span class="muted small">média das três</span>
                 <button type="button" class="fav-btn ${mine.favorite ? "on" : ""}" data-action="toggle-fav" aria-pressed="${mine.favorite ? "true" : "false"}" title="Favorito">${icon("heart")}</button>
                 <input type="hidden" name="favorite" value="${mine.favorite ? "1" : ""}">
               </div>
-              <div class="status-pick">
-                ${Object.entries(STATUS).map(([k, s]) => `<label><input type="radio" name="status" value="${k}" ${mine.status === k ? "checked" : ""}><span class="st-${k}">${s.label}</span></label>`).join("")}
-                <label><input type="radio" name="status" value="" ${!mine.status ? "checked" : ""}><span>Nenhum</span></label>
-              </div>
               <div class="row2">
+                <label>Comecei em<input type="date" name="started_on" value="${esc(mine.started_on || "")}"></label>
+                <label>Zerei em<input type="date" name="finished_on" value="${esc(mine.finished_on || "")}"></label>
                 <label>Horas jogadas<input type="number" name="hours" min="0" step="0.5" value="${mine.hours ?? ""}" placeholder="opcional"></label>
               </div>
-              <label>Review<textarea name="review" rows="3" maxlength="2000" placeholder="O que você achou?">${esc(mine.review || "")}</textarea></label>
-              <div class="row"><button class="btn primary">Salvar</button>${r ? `<button type="button" class="btn ghost" data-action="clear-rating">Tirar nota</button>` : ""}</div>
+              <label>Review<textarea name="review" rows="3" maxlength="2000" placeholder="O que você achou da história, da gameplay, dos gráficos?">${esc(mine.review || "")}</textarea></label>
+              <div class="row"><button class="btn primary">Salvar</button>${mine.rating != null ? `<button type="button" class="btn ghost" data-action="clear-rating">Tirar notas</button>` : ""}</div>
             </form>
+          </section>
+
+          <section class="sec" id="galera-notas">
+            <h2 class="sec-title">Notas da galera</h2>
+            ${compareTable(g.id)}
+            ${spread(g.id) >= 3 ? `<p class="treta-note">Treta! As notas variam ${fmt(spread(g.id))} pontos.</p>` : ""}
+          </section>
+
+          <section class="sec">
+            <h2 class="sec-title">Reviews da galera</h2>
+            ${reviews.length ? reviews.map((e) => `<article class="review">
+              <div class="review-head">${avatar(member(e.user_id))}${memberLink(member(e.user_id))}${stars(e.rating, "sm")} ${catChips(e)}${e.favorite ? `<span class="fav-mini">${icon("heart")}</span>` : ""}<span class="muted small">${e.finished_on ? `zerou em ${fmtDate(e.finished_on)}` : ago(e.updated_at)}</span></div>
+              <p>${esc(e.review)}</p></article>`).join("") : empty("Ninguém escreveu review ainda.")}
           </section>
 
           ${shots.length ? `<section class="sec">
@@ -540,13 +615,6 @@ function viewGame(id) {
           </section>` : ""}
 
           <section class="sec">
-            <h2 class="sec-title">Reviews da galera</h2>
-            ${reviews.length ? reviews.map((e) => `<article class="review">
-              <div class="review-head">${avatar(member(e.user_id))}${memberLink(member(e.user_id))}${stars(e.rating, "sm")}${e.favorite ? `<span class="fav-mini">${icon("heart")}</span>` : ""}<span class="muted small">${ago(e.updated_at)}</span></div>
-              <p>${esc(e.review)}</p></article>`).join("") : empty("Ninguém escreveu review ainda.")}
-          </section>
-
-          <section class="sec">
             <h2 class="sec-title">Comentários</h2>
             ${comments.map((c) => `<div class="comment">${avatar(member(c.user_id), "sm")}<div class="grow">${memberLink(member(c.user_id))} <span class="muted small">${ago(c.created_at)}</span><p>${esc(c.body)}</p></div>
               ${c.user_id === S.me.id ? `<button class="icon-btn" title="Apagar" data-action="delete-comment" data-id="${c.id}">✕</button>` : ""}</div>`).join("") || empty("Sem comentários. Comece a conversa!")}
@@ -558,15 +626,6 @@ function viewGame(id) {
         </div>
 
         <aside>
-          <section class="sec card">
-            <h2 class="sec-title">Notas da galera</h2>
-            ${compareBars(g.id)}
-            ${spread(g.id) >= 3 ? `<p class="treta-note">Treta! As notas variam ${fmt(spread(g.id))} pontos.</p>` : ""}
-            <div class="status-list">${S.members.map((m) => {
-              const e = entriesOf(g.id).find((x) => x.user_id === m.id);
-              return e?.status ? `<div class="st-line">${avatar(m, "sm")} ${memberLink(m)} <span class="tag-st st-${e.status}">${STATUS[e.status].label}</span>${e.hours ? `<span class="muted small">${fmt(+e.hours)} h</span>` : ""}</div>` : "";
-            }).join("")}</div>
-          </section>
           ${facts.length ? `<section class="sec card">
             <h2 class="sec-title">Informações</h2>
             <dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
@@ -587,17 +646,31 @@ function viewGame(id) {
     </div>`;
 }
 
+// tabela com as 3 notas de cada um, datas e status
+function compareTable(gid) {
+  const rows = entriesOf(gid).slice().sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1));
+  if (!rows.length) return empty("Ninguém marcou este jogo ainda.");
+  const cell = (v) => `<td class="num">${v != null ? fmtInt(v) : "<span class='muted'>–</span>"}</td>`;
+  return `<div class="table-wrap"><table class="cmp">
+    <thead><tr><th></th>${CATS.map(([, l]) => `<th>${l}</th>`).join("")}<th>Nota</th><th class="hide-sm">Status</th></tr></thead>
+    <tbody>${rows.map((e) => { const m = member(e.user_id); return `<tr class="${e.user_id === S.me.id ? "me" : ""}">
+      <th>${avatar(m, "sm")} ${memberLink(m)}</th>${CATS.map(([k]) => cell(e[k])).join("")}<td class="num">${e.rating != null ? score(+e.rating) : "–"}</td>
+      <td class="hide-sm">${e.status ? `<span class="tag-st st-${e.status}">${STATUS[e.status].label}</span>` : ""}${e.finished_on ? `<span class="muted small"> ${fmtDate(e.finished_on)}</span>` : ""}${e.hours ? `<span class="muted small"> · ${fmt(+e.hours)} h</span>` : ""}</td></tr>`; }).join("")}
+    ${rated(gid).length > 1 ? `<tr class="avg-row"><th>Galera</th>${CATS.map(([k]) => `<td class="num">${fmt(catAvg(gid, k))}</td>`).join("")}<td class="num">${score(gameAvg(gid))}</td><td class="hide-sm"></td></tr>` : ""}
+    </tbody></table></div>`;
+}
+
 function compareBars(gid) {
   const es = entriesOf(gid);
   const rows = S.members.map((m) => ({ m, e: es.find((x) => x.user_id === m.id) }))
-    .sort((a, b) => (b.e?.rating ?? -1) - (a.e?.rating ?? -1));
+    .filter((r) => r.e?.rating != null).sort((a, b) => b.e.rating - a.e.rating);
   const a = gameAvg(gid);
   return `<div class="bars">${rows.map(({ m, e }) => `
     <div class="bar-row">
       <span class="bar-name">${avatar(m, "sm")} ${esc(m.name)}</span>
-      <div class="bar-track">${e?.rating != null ? `<div class="bar-fill" style="width:${+e.rating * 10}%;--c:${safeColor(m.color)}"></div>` : ""}
+      <div class="bar-track"><div class="bar-fill" style="width:${+e.rating * 10}%;--c:${safeColor(m.color)}"></div>
         ${a != null ? `<div class="bar-avg" style="left:${a * 10}%" title="média"></div>` : ""}</div>
-      <span class="bar-val">${e?.rating != null ? fmt(+e.rating) : `<span class="muted">–</span>`}</span>
+      <span class="bar-val">${fmt(+e.rating)}</span>
     </div>`).join("")}</div>`;
 }
 
@@ -618,24 +691,33 @@ function viewMembers() {
   </div>`;
 }
 
+const SHELVES = [["jogando", "Jogando"], ["zerado", "Zerados"], ["quero", "Quero jogar"], ["comprar", "Quero comprar"], ["largado", "Largados"], ["notas", "Ranking pessoal"]];
+
 function viewMember(id) {
   const m = S.members.find((x) => x.id === id);
   if (!m) return `<div class="center-box"><h2>Membro não encontrado</h2></div>`;
   const es = entriesBy(m.id);
   const rs = es.filter((e) => e.rating != null);
   const favs = es.filter((e) => e.favorite).sort(byDate("updated_at")).map((e) => gameById(e.game_id)).filter(Boolean);
-  const bannerGame = favs.find((g) => g.background_url) || es.map((e) => gameById(e.game_id)).find((g) => g?.background_url);
+  const bannerGame = gameById(m.banner_game) || favs.find((g) => g.background_url) || es.map((e) => gameById(e.game_id)).find((g) => g?.background_url);
   const ach = achievements(m.id);
   const shelfKey = ui.shelf;
-  const shelfList = (shelfKey === "notas" ? rs.slice().sort((a, b) => b.rating - a.rating) : es.filter((e) => e.status === shelfKey).sort(byDate("updated_at")));
+  const shelfList = shelfKey === "notas"
+    ? rs.slice().sort((a, b) => b.rating - a.rating)
+    : es.filter((e) => e.status === shelfKey).sort((a, b) => String(b.finished_on || b.updated_at).localeCompare(String(a.finished_on || a.updated_at)));
   const reviews = es.filter((e) => (e.review || "").trim()).sort(byDate("updated_at"));
+  const thisYear = String(new Date().getFullYear());
   const counts = [
-    [rs.length, "notas"],
     [es.filter((e) => e.status === "zerado").length, "zerados"],
+    [es.filter((e) => e.status === "zerado" && String(e.finished_on || "").startsWith(thisYear)).length, `em ${thisYear}`],
+    [rs.length, "notas"],
     [Math.round(es.reduce((s, e) => s + (+e.hours || 0), 0)), "horas"],
     [fmt(avg(rs.map((e) => +e.rating))), "média"],
   ];
-  const shelves = [["jogando", "Jogando"], ["zerado", "Zerados"], ["quero", "Quero jogar"], ["largado", "Largados"], ["notas", "Todas as notas"]];
+  const genres = genreCounts(m.id).slice(0, 6);
+  const maxG = genres[0]?.[1] || 1;
+  const catMeans = CATS.map(([k, l]) => [l, avg(es.filter((e) => e[k] != null).map((e) => +e[k]))]);
+  const platforms = (m.platforms || "").split(",").map((x) => x.trim()).filter(Boolean);
 
   return `
     <section class="profile-hero" style="${bgVar(bannerGame?.background_url)};--c:${safeColor(m.color)}">
@@ -644,26 +726,37 @@ function viewMember(id) {
         <div class="ph-txt">
           <h1>${esc(m.name)}</h1>
           ${m.bio ? `<p>${esc(m.bio)}</p>` : ""}
-          ${m.id === S.me.id ? `<a href="#/perfil" class="btn ghost small-btn">Editar perfil</a>` : ""}
+          ${platforms.length ? `<div class="tags">${platforms.map((p) => `<span class="tag plat">${esc(p)}</span>`).join("")}</div>` : ""}
+          <div class="row">${m.id === S.me.id ? `<a href="#/perfil" class="btn ghost small-btn">Editar perfil</a>` : `<a href="#/comparar/${m.id}" class="btn primary small-btn">Comparar comigo</a>`}</div>
         </div>
         <div class="ph-counts">${counts.map(([n, l]) => `<div><b>${n}</b><span>${l}</span></div>`).join("")}</div>
       </div>
     </section>
     <div class="page">
+      <div class="cols even">
+        <section class="sec">
+          <h2 class="sec-title">Favoritos</h2>
+          ${favs.length ? `<div class="fav4 big">${favs.slice(0, 4).map((g) => poster(g)).join("")}</div>` : empty(m.id === S.me.id ? "Marque o coração na página de um jogo para ele aparecer aqui." : "Nenhum favorito ainda.")}
+        </section>
+        <section class="sec card">
+          <h2 class="sec-title">Perfil de jogador</h2>
+          ${catMeans.some(([, v]) => v != null) ? `<div class="cat-means">${catMeans.map(([l, v]) => `<div><span class="mid-num ${scoreClass(v)}">${fmt(v)}</span><span class="muted small">${l}</span></div>`).join("")}</div><p class="muted small">Média das notas que ${m.id === S.me.id ? "você dá" : "dá"} em cada categoria.</p>` : ""}
+          ${genres.length ? `<span class="mini-label">Gêneros que mais joga</span><div class="mini-bars">${genres.map(([g, n]) => `<div class="mini-bar"><span>${esc(g)}</span><i style="width:${(n / maxG) * 100}%;background:${safeColor(m.color)}"></i><b>${n}</b></div>`).join("")}</div>` : empty("Ainda sem jogos marcados.")}
+        </section>
+      </div>
+
       <section class="sec">
-        <h2 class="sec-title">Favoritos</h2>
-        ${favs.length ? `<div class="fav4 big">${favs.slice(0, 4).map((g) => poster(g)).join("")}</div>` : empty(m.id === S.me.id ? "Marque o coração na página de um jogo para ele aparecer aqui." : "Nenhum favorito ainda.")}
+        <h2 class="sec-title">Estante</h2>
+        <div class="tabs">${SHELVES.map(([k, l]) => `<button class="tab ${shelfKey === k ? "on" : ""}" data-action="shelf" data-k="${k}">${l} <span class="muted">${k === "notas" ? rs.length : es.filter((e) => e.status === k).length}</span></button>`).join("")}</div>
+        ${shelfList.length ? (shelfKey === "notas"
+          ? `<ol class="rank big-rank">${shelfList.map((e, i) => { const g = gameById(e.game_id); return g ? `<li><span class="pos">${i + 1}</span>${poster(g, { cls: "xs" })}<a href="#/jogo/${g.id}" class="grow glink">${esc(g.title)}</a><span class="hide-sm">${catChips(e)}</span>${score(+e.rating)}</li>` : ""; }).join("")}</ol>`
+          : `<div class="poster-grid">${shelfList.map((e) => { const g = gameById(e.game_id); return g ? `<div class="grid-item">${poster(g)}<div class="gi-txt">${e.rating != null ? stars(e.rating, "sm") : `<span class="gi-title">${esc(g.title)}</span>`}${e.finished_on && shelfKey === "zerado" ? `<span class="muted small">${fmtDate(e.finished_on)}</span>` : ""}</div></div>` : ""; }).join("")}</div>`)
+          : empty("Nada nesta estante.")}
       </section>
 
       <section class="sec">
         <h2 class="sec-title">Conquistas <span class="muted count">${ach.filter((a) => a.ok).length}/${ach.length}</span></h2>
         <div class="badges">${ach.map((a) => `<div class="badge ${a.ok ? "ok" : ""}" title="${esc(a.desc)}"><span class="b-ico">${a.icon}</span><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></div>`).join("")}</div>
-      </section>
-
-      <section class="sec">
-        <h2 class="sec-title">Estante</h2>
-        <div class="tabs">${shelves.map(([k, l]) => `<button class="tab ${shelfKey === k ? "on" : ""}" data-action="shelf" data-k="${k}">${l} <span class="muted">${k === "notas" ? rs.length : es.filter((e) => e.status === k).length}</span></button>`).join("")}</div>
-        ${shelfList.length ? `<div class="poster-grid">${shelfList.map((e) => { const g = gameById(e.game_id); return g ? `<div class="grid-item">${poster(g)}<div class="gi-txt">${e.rating != null ? stars(e.rating, "sm") : `<span class="gi-title">${esc(g.title)}</span>`}</div></div>` : ""; }).join("")}</div>` : empty("Nada nesta estante.")}
       </section>
 
       ${reviews.length ? `<section class="sec">
@@ -673,20 +766,112 @@ function viewMember(id) {
     </div>`;
 }
 
-/* ================= backlog ================= */
-function viewBacklog() {
-  const items = S.games.map((g) => ({ g, who: entriesOf(g.id).filter((e) => e.status === "quero").map((e) => member(e.user_id)) }))
-    .filter((x) => x.who.length)
-    .sort((a, b) => b.who.length - a.who.length || a.g.title.localeCompare(b.g.title));
+/* ================= comparar ================= */
+function viewCompare(id) {
+  const other = S.members.find((x) => x.id === id);
+  if (!other || other.id === S.me.id) return `<div class="center-box"><h2>Escolha alguém para comparar</h2><a href="#/membros" class="btn">Ver a galera</a></div>`;
+  const me = S.me;
+  const mine = Object.fromEntries(entriesBy(me.id).map((e) => [e.game_id, e]));
+  const theirs = Object.fromEntries(entriesBy(other.id).map((e) => [e.game_id, e]));
+  const both = Object.keys(mine).filter((gid) => mine[gid].rating != null && theirs[gid]?.rating != null && gameById(gid));
+  const diffs = both.map((gid) => Math.abs(mine[gid].rating - theirs[gid].rating));
+  const agree = diffs.length ? Math.max(0, Math.round(100 - avg(diffs) * 10)) : null;
+  const played = (e) => e && (e.rating != null || ["jogando", "zerado", "largado"].includes(e.status));
+  const onlyThem = Object.keys(theirs).filter((gid) => played(theirs[gid]) && !played(mine[gid]) && gameById(gid)).sort((a, b) => (theirs[b].rating ?? -1) - (theirs[a].rating ?? -1));
+  const onlyMe = Object.keys(mine).filter((gid) => played(mine[gid]) && !played(theirs[gid]) && gameById(gid)).sort((a, b) => (mine[b].rating ?? -1) - (mine[a].rating ?? -1));
+  const catDiff = CATS.map(([k, l]) => { const d = both.filter((gid) => mine[gid][k] != null && theirs[gid][k] != null).map((gid) => mine[gid][k] - theirs[gid][k]); return [l, avg(d), d.length]; });
+  const sortedBoth = both.slice().sort((a, b) => Math.abs(theirs[b].rating - mine[b].rating) - Math.abs(theirs[a].rating - mine[a].rating));
+
   return `<div class="page">
-    <div class="page-head"><h1>Backlog do grupo</h1><a class="btn" href="#/sorteio">${icon("dice")} Sortear um</a></div>
-    <p class="muted">Jogos que alguém marcou como “Quero jogar”. Os mais desejados ficam no topo.</p>
-    ${items.length ? `<div class="backlog">${items.map(({ g, who }) => `<div class="bl-item">
+    <section class="vs-head">
+      <a href="#/membro/${me.id}" class="vs-side">${avatar(me, "xl")}<b>${esc(me.name)}</b></a>
+      <div class="vs-mid">${agree != null ? `<span class="agree">${agree}%</span><span class="muted">de concordância</span><span class="muted small">${both.length} jogo(s) que os dois avaliaram</span>` : `<span class="muted">Vocês ainda não avaliaram nenhum jogo em comum.</span>`}</div>
+      <a href="#/membro/${other.id}" class="vs-side">${avatar(other, "xl")}<b>${esc(other.name)}</b></a>
+    </section>
+
+    ${catDiff.some(([, v]) => v != null) ? `<div class="cat-diff">${catDiff.map(([l, v, n]) => v == null ? "" : `<div class="card"><span class="muted small">${l}</span><b>${Math.abs(v) < 0.5 ? "Vocês pensam igual" : v > 0 ? `${esc(me.name)} é mais generoso` : `${esc(other.name)} é mais generoso`}</b><span class="muted small">diferença média de ${fmt(Math.abs(v))} em ${n} jogo(s)</span></div>`).join("")}</div>` : ""}
+
+    ${both.length ? `<section class="sec">
+      <h2 class="sec-title">Jogos em comum</h2>
+      <div class="table-wrap"><table class="cmp vs-table">
+        <thead><tr><th>Jogo</th><th>${avatar(me, "sm")} ${esc(me.name)}</th><th>${avatar(other, "sm")} ${esc(other.name)}</th><th>Diferença</th></tr></thead>
+        <tbody>${sortedBoth.map((gid) => { const g = gameById(gid), a = +mine[gid].rating, b = +theirs[gid].rating, d = a - b; return `<tr>
+          <th><span class="row tight">${poster(g, { cls: "xs" })}<a href="#/jogo/${g.id}" class="glink">${esc(g.title)}</a></span></th>
+          <td class="num">${score(a)}<div class="hide-sm">${catChips(mine[gid])}</div></td><td class="num">${score(b)}<div class="hide-sm">${catChips(theirs[gid])}</div></td>
+          <td class="num"><b class="${Math.abs(d) >= 3 ? "down" : Math.abs(d) <= 1 ? "up" : ""}">${d > 0 ? "+" : ""}${fmt(d)}</b></td></tr>`; }).join("")}</tbody>
+      </table></div>
+    </section>` : ""}
+
+    <div class="cols even">
+      <section class="sec">
+        <h2 class="sec-title">${esc(other.name)} jogou e você não</h2>
+        ${onlyThem.length ? `<div class="feed">${onlyThem.slice(0, 12).map((gid) => { const g = gameById(gid), e = theirs[gid]; return `<div class="act">${poster(g, { cls: "sm" })}<div class="act-body"><a href="#/jogo/${g.id}" class="glink"><b>${esc(g.title)}</b></a>
+          <div class="row tight">${e.status ? `<span class="tag-st st-${e.status}">${STATUS[e.status].label}</span>` : ""}${e.rating != null ? `${stars(e.rating, "sm")} ${catChips(e)}` : ""}</div>
+          ${(e.review || "").trim() ? `<p class="act-review">“${esc(e.review.slice(0, 200))}${e.review.length > 200 ? "…" : ""}”</p>` : ""}
+          ${mine[gid]?.status === "quero" || mine[gid]?.status === "comprar" ? `<span class="tag-st st-quero">está na sua lista</span>` : ""}</div></div>`; }).join("")}</div>` : empty("Nada por aqui.")}
+      </section>
+      <section class="sec">
+        <h2 class="sec-title">Você jogou e ${esc(other.name)} não</h2>
+        ${onlyMe.length ? `<div class="poster-grid small-grid">${onlyMe.slice(0, 12).map((gid) => { const g = gameById(gid), e = mine[gid]; return `<div class="grid-item">${poster(g)}<div class="gi-txt">${e.rating != null ? stars(e.rating, "sm") : `<span class="gi-title">${esc(g.title)}</span>`}</div></div>`; }).join("")}</div>` : empty("Nada por aqui.")}
+      </section>
+    </div>
+  </div>`;
+}
+
+/* ================= rankings ================= */
+function viewRankings() {
+  const key = ui.rankCat;
+  const label = key === "rating" ? "Nota geral" : CATS.find(([k]) => k === key)[1];
+  const group = S.games.map((g) => ({ g, v: catAvg(g.id, key), n: entriesOf(g.id).filter((e) => e[key] != null).length }))
+    .filter((x) => x.v != null).sort((a, b) => b.v - a.v || b.n - a.n);
+  return `<div class="page">
+    <div class="page-head"><h1>Rankings</h1></div>
+    <div class="tabs">${[["rating", "Nota geral"], ...CATS].map(([k, l]) => `<button class="tab ${key === k ? "on" : ""}" data-action="rank-cat" data-k="${k}">${l}</button>`).join("")}</div>
+
+    <section class="sec">
+      <h2 class="sec-title">Ranking do grupo · ${label}</h2>
+      <p class="muted small">A nota de cada jogo é a média das notas de quem jogou.</p>
+      ${group.length ? `<ol class="rank big-rank">${group.map(({ g, v }, i) => `<li>
+        <span class="pos">${i + 1}</span>${poster(g, { cls: "sm" })}
+        <div class="grow"><a href="#/jogo/${g.id}" class="glink"><b>${esc(g.title)}</b></a> <span class="muted small">${esc(year(g))}</span>
+          <div class="who-scores">${entriesOf(g.id).filter((e) => e[key] != null).sort((a, b) => b[key] - a[key]).map((e) => `<span class="ws">${avatar(member(e.user_id), "sm")} ${fmt(+e[key])}</span>`).join("")}</div></div>
+        <span class="big-score ${scoreClass(v)}">${fmt(v)}</span></li>`).join("")}</ol>` : empty("Ninguém deu nota nesta categoria ainda.")}
+    </section>
+
+    <section class="sec">
+      <h2 class="sec-title">Ranking de cada um · ${label}</h2>
+      <div class="rank-cols">${S.members.map((m) => {
+        const list = entriesBy(m.id).filter((e) => e[key] != null && gameById(e.game_id)).sort((a, b) => b[key] - a[key]);
+        return `<div class="rank-col" style="--c:${safeColor(m.color)}">
+          <a href="#/membro/${m.id}" class="rc-head">${avatar(m)} <b>${esc(m.name)}</b> <span class="muted small">${list.length}</span></a>
+          ${list.length ? `<ol class="rank">${list.slice(0, 10).map((e, i) => { const g = gameById(e.game_id); return `<li><span class="pos">${i + 1}</span>${poster(g, { cls: "xs" })}<a href="#/jogo/${g.id}" class="grow glink">${esc(g.title)}</a>${score(+e[key])}</li>`; }).join("")}</ol>` : empty("Sem notas.")}
+        </div>`;
+      }).join("")}</div>
+    </section>
+  </div>`;
+}
+
+/* ================= listas ================= */
+const LIST_TABS = [["quero", "Quero jogar"], ["comprar", "Quero comprar"], ["jogando", "Jogando agora"], ["zerado", "Zerados"]];
+function viewBacklog() {
+  const tab = ui.listTab;
+  const items = S.games.map((g) => ({ g, es: entriesOf(g.id).filter((e) => e.status === tab) }))
+    .filter((x) => x.es.length)
+    .sort(tab === "zerado"
+      ? (a, b) => String(b.es.map((e) => e.finished_on || e.updated_at).sort().at(-1)).localeCompare(String(a.es.map((e) => e.finished_on || e.updated_at).sort().at(-1)))
+      : (a, b) => b.es.length - a.es.length || a.g.title.localeCompare(b.g.title));
+  const hint = { quero: "Jogos que alguém quer jogar. Os mais desejados pelo grupo ficam no topo.", comprar: "A lista de desejos do grupo: jogos que alguém quer comprar.", jogando: "O que cada um está jogando agora.", zerado: "Os zerados mais recentes primeiro." }[tab];
+  return `<div class="page">
+    <div class="page-head"><h1>Listas</h1><a class="btn" href="#/sorteio">${icon("dice")} Sortear o que jogar</a></div>
+    <div class="tabs">${LIST_TABS.map(([k, l]) => `<button class="tab ${tab === k ? "on" : ""}" data-action="list-tab" data-k="${k}">${l} <span class="muted">${S.games.filter((g) => entriesOf(g.id).some((e) => e.status === k)).length}</span></button>`).join("")}</div>
+    <p class="muted">${hint}</p>
+    ${items.length ? `<div class="backlog">${items.map(({ g, es }) => `<div class="bl-item">
       ${poster(g, { cls: "sm" })}
       <div class="grow"><a href="#/jogo/${g.id}" class="glink"><b>${esc(g.title)}</b></a><div class="muted small">${esc([year(g), g.genre].filter(Boolean).join(" · "))}</div>
-        <div class="who-wants">${who.map((m) => avatar(m, "sm")).join("")}</div></div>
-      <span class="want-count ${who.length === S.members.length ? "all" : ""}">${who.length === S.members.length ? "todos querem!" : `${who.length}/${S.members.length}`}</span>
-    </div>`).join("")}</div>` : empty("Ninguém marcou “Quero jogar” em nenhum jogo ainda.")}
+        <div class="who-wants">${es.map((e) => `<span class="ws">${avatar(member(e.user_id), "sm")}${tab === "zerado" && e.finished_on ? ` <span class="muted small">${fmtDate(e.finished_on)}</span>` : ""}${e.rating != null && tab === "zerado" ? ` ${score(+e.rating)}` : ""}</span>`).join("")}</div></div>
+      ${tab === "quero" || tab === "comprar" ? `<span class="want-count ${es.length === S.members.length ? "all" : ""}">${es.length === S.members.length ? "todos querem!" : `${es.length}/${S.members.length}`}</span>` : ""}
+      ${gameAvg(g.id) != null && tab !== "zerado" ? `<span class="muted small hide-sm">galera ${fmt(gameAvg(g.id))}</span>` : ""}
+    </div>`).join("")}</div>` : empty("Nada nesta lista ainda.")}
   </div>`;
 }
 
@@ -821,6 +1006,9 @@ function viewProfile() {
         <div class="profile-preview">${avatar(me, "xl")}</div>
         <label>Nome<input name="name" required maxlength="30" value="${esc(me.name)}"></label>
         <label>Bio <span class="muted small">(opcional)</span><textarea name="bio" rows="2" maxlength="300" placeholder="Ex.: Viciado em RPG, odeia jogo de terror.">${esc(me.bio || "")}</textarea></label>
+        <label>Jogo do banner <span class="muted small">(a imagem do topo do seu perfil)</span>
+          <select name="banner_game"><option value="">Automático (um dos seus favoritos)</option>${S.games.filter((g) => g.background_url).sort((a, b) => a.title.localeCompare(b.title, "pt-BR")).map((g) => `<option value="${g.id}" ${me.banner_game === g.id ? "selected" : ""}>${esc(g.title)}</option>`).join("")}</select></label>
+        <fieldset><legend>Onde eu jogo</legend><div class="status-pick">${PLATFORM_OPTS.map((p) => `<label><input type="checkbox" name="platforms" value="${p}" ${(me.platforms || "").split(",").map((x) => x.trim()).includes(p) ? "checked" : ""}><span>${p}</span></label>`).join("")}</div></fieldset>
         <fieldset><legend>Ícone</legend><div class="emoji-pick">${EMOJIS.map((e) => `<label><input type="radio" name="emoji" value="${e}" ${me.emoji === e ? "checked" : ""}><span>${e}</span></label>`).join("")}</div></fieldset>
         <fieldset><legend>Cor</legend><div class="color-pick">${COLORS.map((c) => `<label><input type="radio" name="color" value="${c}" ${me.color === c ? "checked" : ""}><span style="background:${c}"></span></label>`).join("")}</div></fieldset>
         <button class="btn primary">Salvar perfil</button>
@@ -902,6 +1090,8 @@ document.addEventListener("click", async (ev) => {
     case "shot-step": { const lb = el.closest(".lightbox"); return openShot(lb.dataset.game, +lb.dataset.i + +el.dataset.d); }
     case "toggle-desc": ui.descOpen = !ui.descOpen; return render();
     case "shelf": ui.shelf = el.dataset.k; return render();
+    case "rank-cat": ui.rankCat = el.dataset.k; return render();
+    case "list-tab": ui.listTab = el.dataset.k; return render();
     case "toggle-fav": {
       const on = !el.classList.contains("on");
       el.classList.toggle("on", on);
@@ -910,9 +1100,7 @@ document.addEventListener("click", async (ev) => {
       return;
     }
     case "clear-rating": {
-      const f = el.form;
-      f.rating.value = 0;
-      f.rating.dispatchEvent(new Event("input", { bubbles: true }));
+      el.form.querySelectorAll("[data-range]").forEach((r) => { r.value = 0; r.dispatchEvent(new Event("input", { bubbles: true })); });
       return;
     }
     case "delete-game":
@@ -946,10 +1134,15 @@ document.addEventListener("input", (ev) => {
   if (t.id === "gsearch") return onSearchInput(t.value);
   if (t.dataset.input === "q") { ui.q = t.value; ui.focusSearch = true; render(); ui.focusSearch = false; }
   if (t.matches("[data-range]")) {
-    const v = +t.value;
-    t.form.querySelector("[data-stars]").style.setProperty("--p", v * 10 + "%");
-    t.form.querySelector("[data-out]").textContent = v ? `${v}/10` : "Toque nas estrelas";
+    const row = t.closest(".cat-row"), v = +t.value;
+    row.querySelector("[data-stars]").style.setProperty("--p", v * 10 + "%");
+    row.querySelector("[data-out]").textContent = v || "–";
+    const vals = [...t.form.querySelectorAll("[data-range]")].map((r) => +r.value).filter((x) => x > 0);
+    const o = t.form.querySelector("[data-overall]"), m = vals.length ? avg(vals) : null;
+    o.textContent = fmt(m);
+    o.className = "score " + scoreClass(m);
   }
+
 });
 document.addEventListener("focusin", (ev) => {
   if (ev.target.id === "gsearch" && ev.target.value.trim().length >= 2) document.getElementById("gresults").hidden = false;
@@ -962,6 +1155,11 @@ document.addEventListener("change", (ev) => {
     const set = new Set(ui.drawPeople ?? S.members.map((m) => m.id));
     t.checked ? set.add(t.dataset.drawPerson) : set.delete(t.dataset.drawPerson);
     ui.drawPeople = [...set]; ui.drawResult = null; render();
+  }
+  if (t.matches("[data-status]")) {
+    const f = t.form;
+    if (t.value === "zerado" && !f.finished_on.value) f.finished_on.value = todayISO();
+    if (t.value === "jogando" && !f.started_on.value) f.started_on.value = todayISO();
   }
   if (t.matches("[data-draw-mode]")) { ui.drawMode = t.value; ui.drawResult = null; render(); }
 });
@@ -1007,10 +1205,14 @@ document.addEventListener("submit", async (ev) => {
       return;
     }
     case "entry": {
-      const rating = +d.rating;
+      const cats = Object.fromEntries(CATS.map(([k]) => [k, +d[k] > 0 ? +d[k] : null]));
+      const vals = Object.values(cats).filter((v) => v != null);
       const entry = {
-        rating: rating > 0 ? rating : null,
+        ...cats,
+        rating: vals.length ? Math.round(avg(vals) * 10) / 10 : null,
         status: d.status || null,
+        started_on: d.started_on || null,
+        finished_on: d.finished_on || null,
         hours: d.hours === "" ? null : Math.max(0, +d.hours),
         review: (d.review || "").trim(),
         favorite: d.favorite === "1",
@@ -1023,7 +1225,10 @@ document.addEventListener("submit", async (ev) => {
       return;
     }
     case "profile":
-      return act(() => store.updateMe({ name: d.name.trim() || S.me.name, bio: (d.bio || "").trim(), emoji: d.emoji || S.me.emoji, color: safeColor(d.color) }), "Perfil salvo");
+      return act(() => store.updateMe({
+        name: d.name.trim() || S.me.name, bio: (d.bio || "").trim(), emoji: d.emoji || S.me.emoji, color: safeColor(d.color),
+        banner_game: d.banner_game || null, platforms: new FormData(f).getAll("platforms").join(", ") || null,
+      }), "Perfil salvo");
   }
 });
 

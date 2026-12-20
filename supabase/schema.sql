@@ -18,6 +18,8 @@ create table if not exists members (
   emoji text not null default '🎮',
   color text not null default '#8b5cf6',
   bio text check (length(bio) <= 300),
+  platforms text,
+  steam_id text,
   created_at timestamptz not null default now()
 );
 
@@ -42,12 +44,19 @@ create table if not exists games (
   created_at timestamptz not null default now()
 );
 
+alter table members add column if not exists banner_game uuid references games(id) on delete set null;
+
 -- 4) Avaliação de cada pessoa em cada jogo (nota, status, horas, review)
 create table if not exists entries (
   game_id uuid not null references games(id) on delete cascade,
   user_id uuid not null references members(id) on delete cascade,
   rating numeric(3,1) check (rating between 0 and 10),
-  status text check (status in ('jogando', 'zerado', 'largado', 'quero')),
+  rating_story numeric(3,1) check (rating_story between 0 and 10),
+  rating_gameplay numeric(3,1) check (rating_gameplay between 0 and 10),
+  rating_graphics numeric(3,1) check (rating_graphics between 0 and 10),
+  started_on date,
+  finished_on date,
+  status text constraint entries_status_check check (status in ('jogando', 'zerado', 'largado', 'quero', 'comprar')),
   hours numeric check (hours >= 0),
   review text check (length(review) <= 2000),
   favorite boolean not null default false,
