@@ -16,7 +16,7 @@ export async function createStore() {
 function seed() {
   const ago = (d) => new Date(Date.now() - d * 864e5).toISOString();
   const members = [
-    { id: "m1", name: "Lucas", emoji: "🐉", color: "#8b5cf6", bio: "Fã de RPG e de zerar tudo no 100%." },
+    { id: "m1", name: "Lucas", emoji: "🐉", color: "#8b5cf6", bio: "Fã de RPG e de zerar tudo no 100%.", year_goal: 12, created_at: ago(60) },
     { id: "m2", name: "Bia", emoji: "🦊", color: "#06b6d4", platforms: "PC, Switch" },
     { id: "m3", name: "Rafa", emoji: "👾", color: "#f43f5e" },
     { id: "m4", name: "Duda", emoji: "🍄", color: "#f59e0b" },
@@ -100,7 +100,7 @@ function seed() {
 }
 
 function createLocalStore() {
-  const KEY = "miudinhos-dados-v4";
+  const KEY = "miudinhos-dados-v5";
   const ME = "clube-me";
   let db;
   try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; }
@@ -197,7 +197,7 @@ async function createSupabaseStore() {
     async signOut() { await sb.auth.signOut(); },
     async loadAll() {
       const [members, games, entries, comments] = await Promise.all([
-        sb.from("members").select("id,name,emoji,color,bio,banner_game,platforms,steam_id"),
+        sb.from("members").select("*"),
         sb.from("games").select("*"),
         sb.from("entries").select("*"),
         sb.from("comments").select("*"),
