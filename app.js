@@ -3,9 +3,9 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261221g";
-import { createStore } from "./store.js?v=20261221g";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261221g";
+import { CONFIG } from "./config.js?v=20261221h";
+import { createStore } from "./store.js?v=20261221h";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261221h";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -365,7 +365,7 @@ const ACH = [
   ["critico", "🖋️", "Crítico de carteirinha", "Escreva 10 reviews.", "rara", 0, (c) => cnt(c.reviews, 10)],
   ["avaliador", "📝", "Avaliador serial", "Avalie 30 jogos.", "rara", 0, (c) => cnt(c.rs, 30)],
   ["maratonista", "⏳", "Maratonista", "Jogue 300 horas.", "rara", 0, (c) => ({ cur: Math.round(c.hours), target: 300, ok: c.hours >= 300 })],
-  ["explorador", "🧭", "Explorador", "Avalie jogos de 8 gêneros diferentes.", "rara", 0, (c) => ({ cur: c.genres.size, target: 8, ok: c.genres.size >= 8 })],
+  ["explorador", "🧭", "Explorador", "Avalie jogos de 8 gêneros diferentes.", "epica", 0, (c) => ({ cur: c.genres.size, target: 8, ok: c.genres.size >= 8 })],
   ["mes-insano", "🔥", "Mês insano", "Zere 4 jogos no mesmo mês.", "rara", 0, (c) => { const by = {}; c.zer.forEach((e) => (by[zDate(e).slice(0, 7)] ||= []).push(String(e.finished_on))); const b = Object.values(by).sort((x, y) => y.length - x.length)[0] || []; return { cur: b.length, target: 4, ok: b.length >= 4, date: b.length >= 4 ? b.sort()[3] : null }; }],
   ["retro", "🕹️", "Retrô", "Avalie um jogo lançado antes de 2000.", "rara", 0, (c) => cnt(c.rs.filter((e) => relY(e) && relY(e) < 2000), 1)],
   ["day-one", "📅", "Day one", "Avalie um jogo no mesmo ano em que ele foi lançado.", "rara", 0, (c) => cnt(c.rs.filter((e) => relY(e) && String(relY(e)) === entryYear(e)), 1)],
@@ -378,7 +378,6 @@ const ACH = [
   ["perfeccionista", "💯", "Perfeccionista", "Dê 10 em todos os critérios de um jogo.", "epica", 0, (c) => cnt(c.rs.filter((e) => CATS.every(([k]) => +e[k] === 10)), 1)],
   ["sintonia", "🤝", "Em sintonia", "Dê exatamente a mesma nota que um amigo em 5 jogos.", "epica", 0, (c) => cnt(c.rs.filter((e) => othersRated(e, c.uid).some((o) => +o.rating === +e.rating)), 5)],
   ["constancia", "📆", "Constância", "Zere jogos em 6 meses diferentes do mesmo ano.", "epica", 0, (c) => { const by = {}; c.zer.forEach((e) => (by[zDate(e).slice(0, 4)] ||= new Set()).add(zDate(e).slice(5, 7))); const b = Math.max(0, ...Object.values(by).map((x) => x.size)); return { cur: b, target: 6, ok: b >= 6 }; }],
-  ["lenda-platinas", "🌟", "Lenda das Platinas", "Platine 15 jogos.", "lendaria", 0, (c) => cnt(c.plats, 15, (e) => e.platinum_on)],
   ["enciclopedia", "📖", "Enciclopédia", "Avalie 100 jogos.", "lendaria", 0, (c) => cnt(c.rs, 100)],
   ["opiniao", "🔥", "Opinião própria", "Dê uma nota 4 pontos longe da média do grupo.", "rara", 1, (c) => cnt(c.rs.filter((e) => { const o = othersRated(e, c.uid); return o.length >= 2 && Math.abs(+e.rating - avg(o.map((x) => +x.rating))) >= 4; }), 1)],
   ["desapego", "🗑️", "Desapego", "Abandone 5 jogos.", "rara", 1, (c) => cnt(c.aband, 5, (e) => e.updated_at)],
@@ -413,7 +412,7 @@ const CROWN_INFO = {
   "Crítico exigente": "quem dá a menor nota média no grupo (com 2 ou mais avaliações)",
   "Coração mole": "quem dá a maior nota média no grupo (com 2 ou mais avaliações)",
   Escritor: "quem escreveu mais reviews no grupo",
-  Explorador: "quem avaliou jogos de mais gêneros no grupo",
+  "Lenda das Platinas": "quem tem mais platinas no grupo",
 };
 function titlesOf(uid) {
   const crowns = specialWinners().filter((w) => w.m.id === uid).map((w) => ({ id: "crown:" + w.title, label: w.title, icon: w.icon, crown: true, desc: `Coroa do grupo: ${CROWN_INFO[w.title] || ""}. Agora: ${w.desc}. Some se alguém passar você.` }));
@@ -535,7 +534,7 @@ function viewChallenges() {
 
 // títulos do grupo (só com dados avaliados)
 function specialWinners() {
-  const per = S.members.map((m) => { const rs = ratedBy(m.id); return { m, n: rs.length, avg: avg(rs.map((e) => +e.rating)), z: rs.filter((e) => e.status === "zerado").length, h: sum(rs.map((e) => +e.hours || 0)), rev: rs.filter((e) => (e.review || "").trim()).length, g: genreCount(rs).length }; });
+  const per = S.members.map((m) => { const rs = ratedBy(m.id); return { m, n: rs.length, avg: avg(rs.map((e) => +e.rating)), z: rs.filter((e) => e.status === "zerado").length, h: sum(rs.map((e) => +e.hours || 0)), rev: rs.filter((e) => (e.review || "").trim()).length, g: genreCount(rs).length, pl: rs.filter(isPlat).length }; });
   const top = (f, ok) => { const l = per.filter(ok).sort((a, b) => f(b) - f(a)); return l.length && (l.length === 1 || f(l[0]) !== f(l[1])) ? l[0] : null; };
   const two = per.filter((p) => p.n >= 2).length > 1;
   return [
@@ -544,7 +543,7 @@ function specialWinners() {
     ["🧐", "Crítico exigente", two && top((p) => -p.avg, (p) => p.n >= 2), (p) => `média ${fmt(p.avg)}`],
     ["😇", "Coração mole", two && top((p) => p.avg, (p) => p.n >= 2), (p) => `média ${fmt(p.avg)}`],
     ["✍️", "Escritor", top((p) => p.rev, (p) => p.rev > 0), (p) => `${p.rev} reviews`],
-    ["🧭", "Explorador", top((p) => p.g, (p) => p.g > 0), (p) => `${p.g} gêneros avaliados`],
+    ["🌟", "Lenda das Platinas", top((p) => p.pl, (p) => p.pl > 0), (p) => `${p.pl} ${p.pl === 1 ? "platina" : "platinas"}`],
   ].filter(([, , p]) => p).map(([ic, title, p, f]) => ({ icon: ic, title, m: p.m, desc: f(p) }));
 }
 
