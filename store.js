@@ -76,6 +76,7 @@ function seed() {
     if (e.status === "zerado") { e.finished_on = day(5 + i * 3); e.started_on = day(25 + i * 4); }
     if (e.status === "jogando") e.started_on = day(3 + i);
   });
+  entries.find((e) => e.game_id === "g5" && e.user_id === "m3").status = "pausado";
   entries.push(
     { game_id: "g6", user_id: "m2", rating: null, status: "comprar", hours: null, review: "", updated_at: ago(1) },
     { game_id: "g3", user_id: "m2", rating: null, status: "comprar", hours: null, review: "", updated_at: ago(2) },
@@ -87,11 +88,19 @@ function seed() {
     { id: "c3", game_id: "g2", user_id: "m1", body: "Bia, 180 horas?? 😳", created_at: ago(2) },
     { id: "c4", game_id: "g9", user_id: "m2", body: "Todo mundo quer, vamos jogar sexta?", created_at: ago(1) },
   ];
-  return { members, games, entries, comments };
+  const entry_likes = [
+    { game_id: "g6", entry_user: "m1", user_id: "m2", created_at: ago(1) }, { game_id: "g6", entry_user: "m1", user_id: "m3", created_at: ago(1) },
+    { game_id: "g3", entry_user: "m3", user_id: "m1", created_at: ago(14) }, { game_id: "g2", entry_user: "m2", user_id: "m4", created_at: ago(2) },
+  ];
+  const entry_comments = [
+    { id: "fc1", game_id: "g6", entry_user: "m1", user_id: "m3", body: "Concordo, a Shadowheart é a melhor.", created_at: ago(1) },
+    { id: "fc2", game_id: "g3", entry_user: "m3", user_id: "m4", body: "10?? Você é corajoso.", created_at: ago(13) },
+  ];
+  return { members, games, entries, comments, entry_likes, entry_comments };
 }
 
 function createLocalStore() {
-  const KEY = "miudinhos-dados-v3";
+  const KEY = "miudinhos-dados-v4";
   const ME = "clube-me";
   let db;
   try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; }
@@ -108,7 +117,17 @@ function createLocalStore() {
     async loginOptions() { return db.members; },
     async signInAs(id) { setMe(id); },
     async signOut() { setMe(null); },
-    async loadAll() { return structuredClone({ steam_library: [], ...db }); },
+    async loadAll() { return structuredClone({ steam_library: [], entry_likes: [], entry_comments: [], ...db }); },
+    async toggleLike(game_id, entry_user) {
+      db.entry_likes ||= [];
+      const me = getMe(), i = db.entry_likes.findIndex((l) => l.game_id === game_id && l.entry_user === entry_user && l.user_id === me);
+      i >= 0 ? db.entry_likes.splice(i, 1) : db.entry_likes.push({ game_id, entry_user, user_id: me, created_at: now() });
+      save();
+    },
+    async addFeedComment(game_id, entry_user, body) {
+      (db.entry_comments ||= []).push({ id: uid(), game_id, entry_user, user_id: getMe(), body, created_at: now() }); save();
+    },
+    async deleteFeedComment(id) { db.entry_comments = (db.entry_comments || []).filter((c) => c.id !== id); save(); },
     async steam() { throw new Error("A integração com a Steam só funciona no site online."); },
     async saveLibrary() {},
     async addGame(g) {
@@ -126,6 +145,10 @@ function createLocalStore() {
       const me = getMe();
       db.entries = db.entries.filter((e) => !(e.game_id === game_id && e.user_id === me));
       if (!isEmptyEntry(patch)) db.entries.push({ game_id, user_id: me, ...patch, updated_at: now() });
+      else { // como no banco: apagar a atividade apaga curtidas e comentários dela
+        db.entry_likes = (db.entry_likes || []).filter((l) => !(l.game_id === game_id && l.entry_user === me));
+        db.entry_comments = (db.entry_comments || []).filter((c) => !(c.game_id === game_id && c.entry_user === me));
+      }
       save();
     },
     async addComment(game_id, body) {
@@ -180,8 +203,13 @@ async function createSupabaseStore() {
         sb.from("comments").select("*"),
       ]).then((rs) => rs.map(ok));
       // a biblioteca da Steam vem à parte: se a tabela ainda não existir, o resto do site funciona
-      const lib = await sb.from("steam_library").select("user_id,appid,name,playtime,last_played").limit(20000);
-      return { members, games, entries, comments, steam_library: lib.error ? [] : lib.data };
+      // tabelas opcionais: se ainda não existirem, o resto do site funciona
+      const [lib, likes, fcomments] = await Promise.all([
+        sb.from("steam_library").select("user_id,appid,name,playtime,last_played").limit(20000),
+        sb.from("entry_likes").select("*"),
+        sb.from("entry_comments").select("*"),
+      ]);
+      return { members, games, entries, comments, steam_library: lib.error ? [] : lib.data, entry_likes: likes.error ? [] : likes.data, entry_comments: fcomments.error ? [] : fcomments.data };
     },
     async addGame(g) { return ok(await sb.from("games").insert({ ...g, created_by: meId }).select().single()); },
     async updateGame(id, patch) { ok(await sb.from("games").update(patch).eq("id", id)); },
@@ -194,6 +222,13 @@ async function createSupabaseStore() {
       }
     },
     async addComment(game_id, body) { ok(await sb.from("comments").insert({ game_id, user_id: meId, body })); },
+    async toggleLike(game_id, entry_user) {
+      const mine = ok(await sb.from("entry_likes").select("user_id").eq("game_id", game_id).eq("entry_user", entry_user).eq("user_id", meId));
+      if (mine.length) ok(await sb.from("entry_likes").delete().eq("game_id", game_id).eq("entry_user", entry_user).eq("user_id", meId));
+      else ok(await sb.from("entry_likes").insert({ game_id, entry_user, user_id: meId }));
+    },
+    async addFeedComment(game_id, entry_user, body) { ok(await sb.from("entry_comments").insert({ game_id, entry_user, user_id: meId, body })); },
+    async deleteFeedComment(id) { ok(await sb.from("entry_comments").delete().eq("id", id)); },
     async deleteComment(id) { ok(await sb.from("comments").delete().eq("id", id)); },
     async updateMe(patch) { ok(await sb.from("members").update(patch).eq("id", meId)); },
     // chama a função "steam" do Supabase (preços e biblioteca)
