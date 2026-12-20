@@ -3,9 +3,9 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261220k";
-import { createStore } from "./store.js?v=20261220k";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261220k";
+import { CONFIG } from "./config.js?v=20261220l";
+import { createStore } from "./store.js?v=20261220l";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261220l";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -55,6 +55,7 @@ const ICON = {
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   check: '<path d="m5 12 5 5 9-10"/>',
   steam: '<circle cx="12" cy="12" r="9"/><circle cx="15" cy="10" r="2.5"/><path d="m4 14 6 2.5M10 16.5a2 2 0 1 0 2-3"/>',
+  flag: '<path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
 };
 const icon = (n, cls = "") => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[n] || ""}</svg>`;
@@ -328,7 +329,7 @@ function achievements(uid) {
   const goalDone = es.filter((e) => e.status === "zerado" && inYear(e.finished_on, y)).length;
   return [
     ["🎮", "Primeiro play", "Deu a primeira nota", rs.length, 1],
-    ["🏆", "Zerador", "Zerou 5 jogos", zer, 5],
+    ["🏁", "Zerador", "Zerou 5 jogos", zer, 5],
     ["👑", "Lenda", "Zerou 20 jogos", zer, 20],
     ["✍️", "Crítico", "Escreveu 5 reviews", reviews, 5],
     ["⏳", "Sem vida social", "100 horas jogadas", Math.round(hours), 100],
@@ -350,7 +351,7 @@ function specialWinners() {
   const top = (f, ok) => per.filter(ok).sort((a, b) => f(b) - f(a))[0];
   const two = per.filter((p) => p.n >= 2).length > 1;
   return [
-    ["🏆", "Completista", top((p) => p.z, (p) => p.z > 0), (p) => `${p.z} zerados avaliados`],
+    ["🏁", "Completista", top((p) => p.z, (p) => p.z > 0), (p) => `${p.z} zerados avaliados`],
     ["⏳", "Maratonista", top((p) => p.h, (p) => p.h > 0), (p) => `${fmtH(p.h)} em jogos avaliados`],
     ["🧐", "Crítico exigente", two && top((p) => -p.avg, (p) => p.n >= 2), (p) => `média ${fmt(p.avg)}`],
     ["😇", "Coração mole", two && top((p) => p.avg, (p) => p.n >= 2), (p) => `média ${fmt(p.avg)}`],
@@ -644,7 +645,7 @@ function viewMyDash() {
       <div class="hero-t">${scopeChip("eu")}<h1>Bem-vindo de volta, <em>${esc(me.name)}</em></h1><p>${playing.length ? `Você está jogando ${playing.slice(0, 2).map(([, g]) => esc(g.title)).join(" e ")}.` : "Aqui ficam só os seus jogos, números e metas."}</p></div>
     </section>
     ${!es.length ? empty("Seu painel está vazio. Traga seus jogos da Steam ou adicione um jogo.", steamCta()) : ""}
-    ${tiles([["clock", fmtH(memberHours(me.id)), "horas jogadas"], ["pad", new Set(played.map((e) => e.game_id)).size, "jogos que joguei"], ["trophy", es.filter((e) => e.status === "zerado").length, "jogos que zerei", "gold"], ...(es.some(isPlat) ? [["spark", es.filter(isPlat).length, es.filter(isPlat).length === 1 ? "jogo que platinei" : "jogos que platinei", "gold"]] : []), ["star", fmt(avg(rs.map((e) => +e.rating))), "minha nota média", "gold"], ["grid", fav ? esc(fav[0]) : "–", "meu gênero favorito"]])}
+    ${tiles([["clock", fmtH(memberHours(me.id)), "horas jogadas"], ["pad", new Set(played.map((e) => e.game_id)).size, "jogos que joguei"], ["flag", es.filter((e) => e.status === "zerado").length, "jogos que zerei", "ok"], ...(es.some(isPlat) ? [["trophy", es.filter(isPlat).length, es.filter(isPlat).length === 1 ? "jogo que platinei" : "jogos que platinei", "gold"]] : []), ["star", fmt(avg(rs.map((e) => +e.rating))), "minha nota média", "gold"], ["grid", fav ? esc(fav[0]) : "–", "meu gênero favorito"]])}
     <div class="grid g-3">
       ${card("Jogando agora", playing.length ? `<div class="rows">${playing.slice(0, 4).map(([e, g]) => `<a href="#/jogo/${g.id}" class="row">${cover(g, "c-sm", { link: false })}<span class="row-t"><b>${esc(g.title)}</b><small>${[e.hours ? `${fmt(+e.hours)} h` : "", e.started_on ? `desde ${fmtDate(e.started_on)}` : ""].filter(Boolean).join(" · ") || "jogando"}</small></span>${icon("chev")}</a>`).join("")}</div>` : empty("Marque um jogo como “Jogando” para ele aparecer aqui."), { ico: "pad", link: "#/meus/jogando" })}
       ${card("Minha atividade", lineChart(activitySeries(es, months), months.map((m) => monthLabel(m))), { ico: "chart", link: "#/eu/stats", linkText: "Estatísticas" })}
@@ -707,7 +708,7 @@ function viewMyStats() {
   const months = monthsBack(+ui.range || 12);
   const gh = genreHours(played);
   return `${pageHead("eu", "Minhas estatísticas", "Só os seus números, incluindo o que veio da Steam.", yearSelect())}
-    ${tiles([["clock", fmtH(memberHours(me.id)), "horas jogadas"], ["trophy", es.filter((e) => e.status === "zerado" && inYear(e.finished_on, y)).length, `zerados em ${y}`, "gold"], ...(es.some(isPlat) ? [["spark", es.filter((e) => isPlat(e) && inYear(e.platinum_on, y)).length, `platinas em ${y}`, "gold"]] : []), ["star", rs.length, "jogos avaliados", "gold"], ["grid", genreCount(played).length, "gêneros jogados"]])}
+    ${tiles([["clock", fmtH(memberHours(me.id)), "horas jogadas"], ["flag", es.filter((e) => e.status === "zerado" && inYear(e.finished_on, y)).length, `zerados em ${y}`, "ok"], ...(es.some(isPlat) ? [["trophy", es.filter((e) => isPlat(e) && inYear(e.platinum_on, y)).length, `platinas em ${y}`, "gold"]] : []), ["star", rs.length, "jogos avaliados", "gold"], ["grid", genreCount(played).length, "gêneros jogados"]])}
     <div class="grid g-2">
       ${card("Meus gêneros", gh.length ? donut(gh, fmtH(sum(gh.map(([, n]) => n))), "por horas") : donut(genreCount(played), new Set(played.map((e) => e.game_id)).size, "jogos"), { ico: "grid" })}
       ${card("Minha atividade", lineChart(activitySeries(es, months), months.map((m) => monthLabel(m, months.length > 12))), { ico: "chart", extra: rangePills() })}
@@ -743,7 +744,7 @@ function viewMyRetro() {
   ui.retroText = [`🎮 Minha retrospectiva ${y} (${me.name})`, `${done.length} zerados · ${ratedY.length} avaliados · ${fmtH(hoursY)}`, best ? `⭐ Meu jogo do ano: ${gameById(best.game_id)?.title} (${fmt(+best.rating)})` : "", platY.length ? `🏆 ${platY.length} ${platY.length === 1 ? "platina" : "platinas"}` : "", genre ? `🎯 Gênero do ano: ${genre[0]}` : ""].filter(Boolean).join("\n");
   if (!yearEntries.length) return head + empty(`Nada registrado em ${y}. Avalie jogos e marque as datas em que começou e zerou.`);
   return `${head}
-    <section class="wrap-panel">${tiles([["trophy", done.length, "jogos zerados", "gold"], ...(platY.length ? [["spark", platY.length, platY.length === 1 ? "platina" : "platinas", "gold"]] : []), ["star", ratedY.length, "jogos avaliados", "gold"], ["clock", fmtH(hoursY), "horas"], ["grid", genre ? esc(genre[0]) : "–", "gênero do ano"], ["calendar", busiest?.[1] ? busiest[0] : "–", "melhor mês"]])}</section>
+    <section class="wrap-panel">${tiles([["flag", done.length, "jogos zerados", "ok"], ...(platY.length ? [["trophy", platY.length, platY.length === 1 ? "platina" : "platinas", "gold"]] : []), ["star", ratedY.length, "jogos avaliados", "gold"], ["clock", fmtH(hoursY), "horas"], ["grid", genre ? esc(genre[0]) : "–", "gênero do ano"], ["calendar", busiest?.[1] ? busiest[0] : "–", "melhor mês"]])}</section>
     <div class="grid g-3">
       ${best ? card("Meu jogo do ano", `<div class="feature">${cover(gameById(best.game_id), "c-md")}<div><b class="feat-t">${esc(gameById(best.game_id).title)}</b><span class="big-score">★ ${fmt(+best.rating)}</span><span class="muted small">${vsGroup != null ? `média do grupo: ${fmt(vsGroup)}` : ""}</span></div></div>`, { ico: "trophy", cls: "gold-card" }) : ""}
       ${worst ? card("A maior decepção", `<div class="feature">${cover(gameById(worst.game_id), "c-md")}<div><b class="feat-t">${esc(gameById(worst.game_id).title)}</b><span class="big-score q-low">★ ${fmt(+worst.rating)}</span></div></div>`, { ico: "x" }) : ""}
@@ -800,7 +801,7 @@ function viewGroupDash() {
       ${heroG ? `<a href="#/jogo/${heroG.id}" class="hero-pick">${cover(heroG, "c-sm", { link: false })}<span><small>${w ? `Nº 1 de ${esc(member(w).name)}` : "Jogo nº 1 do grupo"}</small><b>${esc(heroG.title)}</b>${score(rankScore(heroG.id))}</span></a>` : ""}
     </section>
     ${whoFilter()}
-    ${tiles([["star", rs.length, "avaliações"], ["grid", gg.length, "jogos avaliados"], ["trophy", groupZerados(y).length, `zerados em ${y}`, "gold"], ["clock", fmtH(sum(rs.map((e) => +e.hours || 0))), "horas (jogos avaliados)"], ["chart", fmt(avg(rs.map((e) => +e.rating))), lbl("nota média do grupo", "minha nota média", (n) => `nota média de ${n}`), "gold"]])}
+    ${tiles([["star", rs.length, "avaliações"], ["grid", gg.length, "jogos avaliados"], ["flag", groupZerados(y).length, `zerados em ${y}`, "ok"], ["clock", fmtH(sum(rs.map((e) => +e.hours || 0))), "horas (jogos avaliados)"], ["chart", fmt(avg(rs.map((e) => +e.rating))), lbl("nota média do grupo", "minha nota média", (n) => `nota média de ${n}`), "gold"]])}
     ${ratedNote()}
     <div class="grid g-3">
       ${card(lbl("Top 5 do grupo", "Meu top 5", (n) => `Top 5 de ${n}`), top.length ? `<div class="rows">${top.map((g, i) => rankRow(g, i)).join("")}</div>` : empty("Ninguém avaliou um jogo ainda."), { ico: "trophy", link: "#/rankings", linkText: "Rankings" })}
@@ -950,7 +951,7 @@ function viewGroupStats() {
   const cm = CATS.map(([k, l]) => [l, avg(rs.filter((e) => e[k] != null).map((e) => +e[k]))]);
   const per = S.members.filter((m) => !groupWho() || m.id === groupWho()).map((m) => ({ m, n: ratedBy(m.id).length, a: avg(ratedBy(m.id).map((e) => +e.rating)), h: sum(ratedBy(m.id).map((e) => +e.hours || 0)), z: ratedBy(m.id).filter((e) => e.status === "zerado" && inYear(e.finished_on, y)).length }));
   return `${pageHead("grupo", lbl("Estatísticas do grupo", "Minhas estatísticas", (n) => `Estatísticas de ${n}`), whoSub("Só com jogos avaliados pelos membros."), yearSelect())}${whoFilter()}
-    ${tiles([["star", rs.length, "avaliações"], ["grid", groupGames().length, "jogos avaliados"], ["trophy", groupZerados(y).length, `zerados em ${y}`, "gold"], ["clock", fmtH(sum(rs.map((e) => +e.hours || 0))), "horas (jogos avaliados)"]])}
+    ${tiles([["star", rs.length, "avaliações"], ["grid", groupGames().length, "jogos avaliados"], ["flag", groupZerados(y).length, `zerados em ${y}`, "ok"], ["clock", fmtH(sum(rs.map((e) => +e.hours || 0))), "horas (jogos avaliados)"]])}
     ${ratedNote()}
     <div class="grid g-2">
       ${card(lbl("Gêneros do grupo", "Meus gêneros", (n) => `Gêneros de ${n}`), gh.length ? donut(gh, fmtH(sum(gh.map(([, n]) => n))), "por horas") : donut(genreCount(rs), groupGames().length, "jogos"), { ico: "grid" })}
@@ -1021,9 +1022,9 @@ function viewGroupRetro() {
   ui.retroText = [`🎮 Retrospectiva ${y} · ${groupWho() ? member(groupWho()).name : CONFIG.groupName}`, `${rs.length} avaliações · ${done.length} zerados · ${fmtH(sum(rs.map((e) => +e.hours || 0)))}`, goty[0] ? `🏆 Jogo do ano do grupo: ${goty[0].title} (${fmt(yAvg(goty[0]))})` : "", genre ? `🎯 Gênero do ano: ${genre[0]}` : ""].filter(Boolean).join("\n");
   if (!rs.length) return head + empty(`${lbl("O grupo não avaliou", "Você não avaliou", (n) => `${n} não avaliou`)} jogos em ${y}.`);
   const top = (f) => per.filter((p) => f(p) > 0).sort((a, b) => f(b) - f(a))[0];
-  const awards = [["⭐", "Mais avaliações", top((p) => p.n), (p) => `${p.n} jogos`], ["🏆", "Mais zerados", top((p) => p.z), (p) => `${p.z} zerados`], ["⏳", "Mais horas", top((p) => p.h), (p) => fmtH(p.h)]].filter(([, , p]) => p);
+  const awards = [["⭐", "Mais avaliações", top((p) => p.n), (p) => `${p.n} jogos`], ["🏁", "Mais zerados", top((p) => p.z), (p) => `${p.z} zerados`], ["⏳", "Mais horas", top((p) => p.h), (p) => fmtH(p.h)]].filter(([, , p]) => p);
   return `${head}
-    ${tiles([["star", rs.length, "avaliações"], ["trophy", done.length, "zerados", "gold"], ...(S.entries.some((e) => isPlat(e) && whoOk(e) && inYear(e.platinum_on, y)) ? [["spark", S.entries.filter((e) => isPlat(e) && whoOk(e) && inYear(e.platinum_on, y)).length, "platinas 🏆", "gold"]] : []), ["grid", games.length, "jogos diferentes"], ["clock", fmtH(sum(rs.map((e) => +e.hours || 0))), "horas"], ["spark", genre ? esc(genre[0]) : "–", "gênero do ano"]])}
+    ${tiles([["star", rs.length, "avaliações"], ["flag", done.length, "zerados", "ok"], ...(S.entries.some((e) => isPlat(e) && whoOk(e) && inYear(e.platinum_on, y)) ? [["trophy", S.entries.filter((e) => isPlat(e) && whoOk(e) && inYear(e.platinum_on, y)).length, "platinas", "gold"]] : []), ["grid", games.length, "jogos diferentes"], ["clock", fmtH(sum(rs.map((e) => +e.hours || 0))), "horas"], ["spark", genre ? esc(genre[0]) : "–", "gênero do ano"]])}
     <div class="grid ${groupWho() ? "g-2" : "g-3"}">
       ${goty[0] ? card(lbl("Jogo do ano do grupo", "Meu jogo do ano", (n) => `Jogo do ano de ${n}`), `<a href="#/jogo/${goty[0].id}" class="feature">${cover(goty[0], "c-md", { link: false })}<div><b class="feat-t">${esc(goty[0].title)}</b><span class="big-score">★ ${fmt(yAvg(goty[0]))}</span><span class="muted small">${rs.filter((e) => e.game_id === goty[0].id).length} avaliações</span></div></a>`, { ico: "trophy", cls: "gold-card" }) : ""}
       ${groupWho() ? "" : card("Prêmios da galera", awards.length ? `<div class="titles">${awards.map(([ic, t, p, f]) => `<a href="#/membro/${p.m.id}" class="ttl"><span class="ttl-i">${ic}</span><span class="row-t"><small>${t}</small><b>${esc(p.m.name)}</b><small>${f(p)}</small></span>${avatar(p.m, "sm")}</a>`).join("")}</div>` : empty("–"), { ico: "users" })}
@@ -1174,7 +1175,7 @@ function viewMember(id) {
       </div>
       <div class="phero-a">${isMe ? `<a href="#/perfil" class="btn">${icon("gear")} Editar perfil</a>` : `<a href="#/comparar/${m.id}" class="btn primary">Comparar comigo</a>`}<button class="btn" data-action="who" data-id="${m.id}" data-go="rankings">${icon("trophy")} ${isMe ? "Meu ranking" : `Ranking de ${esc(m.name)}`}</button></div>
     </section>
-    ${tiles([["clock", fmtH(memberHours(m.id)), "horas jogadas"], ["trophy", count.zerado, "zerados", "gold"], ...(count.plat ? [["spark", count.plat, "platinados", "gold"]] : []), ["star", rs.length, "avaliados"], ["chart", fmt(avg(rs.map((e) => +e.rating))), "nota média", "gold"]])}
+    ${tiles([["clock", fmtH(memberHours(m.id)), "horas jogadas"], ["flag", count.zerado, "zerados", "ok"], ...(count.plat ? [["trophy", count.plat, "platinados", "gold"]] : []), ["star", rs.length, "avaliados"], ["chart", fmt(avg(rs.map((e) => +e.rating))), "nota média", "gold"]])}
     <div class="split">
       <div class="split-main">
         ${(() => { const top = (Array.isArray(m.top_games) ? m.top_games : []).map(gameById).filter(Boolean).slice(0, 4); return top.length ? `<section class="top4"><h2>${icon("trophy")} ${isMe ? "Meu Top 4" : `Top 4 de ${esc(m.name)}`}</h2><div class="top4-g">${top.map((g, i) => `<div class="top4-i">${cover(g, "", { inner: `<span class="pd-n">${i + 1}</span>` })}<span class="cc-t">${esc(g.title)}</span></div>`).join("")}</div></section>` : isMe ? `<a href="#/perfil" class="top4-empty">${icon("trophy")} Escolha seu Top 4 de jogos favoritos para aparecer aqui</a>` : ""; })()}
