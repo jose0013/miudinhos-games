@@ -968,3 +968,4 @@ body.app .side:hover::-webkit-scrollbar-thumb { background: #3a3256; background-
 .rt .dn-ring { width: 180px; }
 @media (max-width: 1100px) { .rt-awards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 720px) { .rt-awards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rt-awards > :last-child:nth-child(odd) { grid-column: 1 / -1; } .rt .donut { grid-template-columns: 1fr; justify-items: center; } .rt .dn-ring { width: 170px; } .rt .donut ul { width: 100%; } }
+.mbars.yb { display: grid; }
