@@ -1268,3 +1268,15 @@ body.app .side .side-group { margin-top: auto; }
 
 .tab { flex: none; }
 .rate-foot { position: sticky; bottom: -1.4rem; margin: 0 -1.4rem -1.4rem; padding: .9rem 1.4rem; background: linear-gradient(transparent, #1c232b 30%); }
+
+/* telas vazias */
+.ecta { display: flex; flex-direction: column; align-items: center; text-align: center; gap: .6rem; padding: 2.6rem 1.4rem; margin-bottom: 2rem; border-radius: 18px; border: 1px dashed rgba(0,224,84,.35); background: radial-gradient(500px 200px at 50% 0%, rgba(0,224,84,.10), transparent 70%), var(--glass); }
+.ecta > .ico { width: 54px; height: 54px; padding: 13px; border-radius: 16px; background: rgba(0,224,84,.12); color: var(--green); }
+.ecta h3 { margin: .3rem 0 0; font-size: 1.35rem; }
+.ecta p { max-width: 520px; margin: 0 0 .6rem; }
+.ecta .row { justify-content: center; }
+.stack-art { display: flex; }
+.stack-art .poster.xs { width: 28px; margin-left: -10px; box-shadow: 0 0 0 2px #0e1216; }
+.sync-box h2 { margin: 0 0 .3rem; }
+.tabs.scroll { scrollbar-width: none; }
+.tabs.scroll::-webkit-scrollbar { display: none; }

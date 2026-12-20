@@ -37,7 +37,10 @@ export async function searchGames(q, signal) {
     rawg_id: g.id,
     title: g.name,
     year: g.released ? g.released.slice(0, 4) : "",
+    released: g.released || null,
     image: g.background_image || "",
+    metacritic: g.metacritic || null,
+    genres: (g.genres || []).map((x) => GENRES_PT[x.name] || x.name).slice(0, 3),
     platforms: (g.parent_platforms || g.platforms || []).map((p) => p.platform?.name).filter(Boolean),
   }));
 }

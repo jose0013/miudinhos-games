@@ -108,7 +108,7 @@ const catAvg = (gid, key) => avg(entriesOf(gid).filter((e) => e[key] != null).ma
 // gêneros dos jogos que alguém jogou (jogando, zerado, largado ou com nota); uid = só de uma pessoa
 function genreCounts(uid) {
   const c = {};
-  S.entries.filter((e) => (!uid || e.user_id === uid) && (e.rating != null || ["jogando", "zerado", "pausado", "largado"].includes(e.status)))
+  S.entries.filter((e) => (!uid || e.user_id === uid) && (e.rating != null || +e.hours > 0 || ["jogando", "zerado", "pausado", "largado"].includes(e.status)))
     .forEach((e) => (gameById(e.game_id)?.genre || "").split(",").map((x) => x.trim()).filter(Boolean).forEach((g) => { c[g] = (c[g] || 0) + 1; }));
   return Object.entries(c).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
@@ -145,7 +145,8 @@ function memberBanner(m) {
   const chosen = gameById(m.banner_game);
   if (chosen?.background_url) return chosen.background_url;
   const best = entriesBy(m.id).filter((e) => e.rating != null).sort((a, b) => b.rating - a.rating || (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0)).map((e) => gameById(e.game_id)).find((g) => g?.background_url);
-  return best?.background_url || entriesBy(m.id).map((e) => gameById(e.game_id)).find((g) => g?.background_url)?.background_url || "";
+  const top = libOf(m.id).slice().sort((a, b) => b.playtime - a.playtime)[0];
+  return best?.background_url || (top ? steamImg(top.appid, "library_hero") : "") || entriesBy(m.id).map((e) => gameById(e.game_id)).find((g) => g?.background_url)?.background_url || "";
 }
 const memberLink = (m) => `<a href="#/membro/${m.id}" class="mlink">${esc(m.name)}</a>`;
 // Estrelas: nota 0–10 vira 0–5 estrelas (cada meia estrela = 1 ponto)
@@ -153,6 +154,14 @@ const stars = (r, cls = "") => (r == null ? "" : `<span class="stars ${cls}" sty
 const scoreClass = (r) => (r == null ? "" : r >= 8.5 ? "top" : r >= 7 ? "good" : r >= 5 ? "mid" : "low");
 const score = (r, cls = "") => `<span class="score ${scoreClass(r)} ${cls}">${fmt(r)}</span>`;
 const empty = (msg) => `<p class="empty">${msg}</p>`;
+// tela vazia caprichada: ícone, título, texto e botões
+function emptyCTA(iconName, title, text, steam = true) {
+  const canSteam = steam && store?.mode === "supabase";
+  const hasLib = S.me && libOf(S.me.id).length;
+  return `<div class="ecta">${icon(iconName)}<h3>${title}</h3><p class="muted">${text}</p><div class="row">
+    ${canSteam ? (hasLib ? `<button class="btn primary grad" data-action="sync-steam">${icon("grid")} Trazer meus ${libOf(S.me.id).filter((l) => l.playtime >= 30).length} jogos da Steam</button>` : `<a class="btn primary grad" href="#/perfil">${icon("grid")} Importar minha Steam</a>`) : ""}
+    <button class="btn ghost" data-action="open-add">${icon("plus")} Adicionar um jogo</button></div></div>`;
+}
 const gameLink = (gid) => { const g = gameById(gid); return g ? `<a href="#/jogo/${g.id}" class="glink">${esc(g.title)}</a>` : "um jogo"; };
 function metaBadge(m) {
   if (!m) return "";
@@ -436,12 +445,16 @@ function viewMore() {
 }
 
 /* ================= início (dashboard) ================= */
-const isPlayed = (e) => e.rating != null || ["jogando", "zerado", "pausado", "largado"].includes(e.status);
+const isPlayed = (e) => e.rating != null || +e.hours > 0 || ["jogando", "zerado", "pausado", "largado"].includes(e.status);
 function activityItems(limit = 12) {
+  // muitos jogos adicionados pela mesma pessoa no mesmo dia (ex.: importação da Steam) viram uma linha só
+  const byDay = {};
+  S.games.forEach((g) => { const k = `${g.created_by}|${String(g.created_at).slice(0, 10)}`; (byDay[k] ||= []).push(g); });
+  const adds = Object.values(byDay).flatMap((gs) => (gs.length > 3 ? [{ t: gs.map((g) => g.created_at).sort().at(-1), kind: "bulk", gs }] : gs.map((g) => ({ t: g.created_at, kind: "game", g }))));
   return [
     ...S.entries.filter((e) => e.rating != null || e.status || (e.review || "").trim()).map((e) => ({ t: e.updated_at, kind: "entry", e })),
     ...S.comments.map((c) => ({ t: c.created_at, kind: "comment", c })),
-    ...S.games.map((g) => ({ t: g.created_at, kind: "game", g })),
+    ...adds,
   ].sort((a, b) => String(b.t).localeCompare(String(a.t))).slice(0, limit);
 }
 const VERB = (e) => (e.review || "").trim() ? "escreveu sobre" : e.status === "zerado" ? "zerou" : e.rating != null ? "avaliou" : e.status === "jogando" ? "começou a jogar" : e.status === "pausado" ? "pausou" : e.status === "largado" ? "abandonou" : e.status === "comprar" ? "quer comprar" : "quer jogar";
@@ -459,6 +472,10 @@ function activityRow(a) {
     const { c } = a, m = member(c.user_id), g = gameById(c.game_id);
     if (!g) return "";
     return `<div class="act compact">${avatar(m)}<div class="act-body"><div class="act-line">${memberLink(m)} <span class="muted">comentou em</span> ${gameLink(g.id)}</div><span class="muted small">${ago(a.t)}</span></div>${poster(g, { cls: "xs" })}</div>`;
+  }
+  if (a.kind === "bulk") {
+    const m = member(a.gs[0].created_by);
+    return `<div class="act compact">${avatar(m)}<div class="act-body"><div class="act-line">${memberLink(m)} <span class="muted">trouxe</span> <b>${a.gs.length} jogos</b> <span class="muted">para a biblioteca</span></div><span class="muted small">${ago(a.t)}</span></div><span class="stack-art">${a.gs.slice(0, 3).map((g) => poster(g, { cls: "xs" })).join("")}</span></div>`;
   }
   const { g } = a, m = member(g.created_by);
   return `<div class="act compact">${avatar(m)}<div class="act-body"><div class="act-line">${memberLink(m)} <span class="muted">adicionou</span> ${gameLink(g.id)}</div><span class="muted small">${ago(a.t)}</span></div>${poster(g, { cls: "xs" })}</div>`;
@@ -510,7 +527,7 @@ function genreDonut(uid, size = "") {
   let acc = 0;
   const stops = parts.map(([, n, c]) => { const a = acc; acc += (n / total) * 100; return `${c} ${a}% ${acc}%`; }).join(",");
   return `<div class="donut-wrap ${size}">
-    <div class="donut" style="background:conic-gradient(${stops})"><div><b>${total}</b><span>jogos</span></div></div>
+    <div class="donut" style="background:conic-gradient(${stops})"><div><b>${new Set(S.entries.filter((e) => (!uid || e.user_id === uid) && isPlayed(e)).map((e) => e.game_id)).size}</b><span>jogos</span></div></div>
     <ul class="donut-key">${parts.map(([g, n, c]) => `<li><i style="background:${c}"></i><span>${esc(g)}</span><b>${Math.round((n / total) * 100)}%</b></li>`).join("")}</ul>
   </div>`;
 }
@@ -544,15 +561,15 @@ function viewHome() {
   const h = new Date().getHours();
   const hello = h < 5 ? "Boa madrugada" : h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
   const playing = S.entries.filter((e) => e.status === "jogando").sort(byDate("updated_at"));
-  const bannerGame = gameById(playing.find((e) => gameById(e.game_id)?.background_url)?.game_id) || S.games.find((g) => g.background_url);
+  const bannerGame = gameById(playing.find((e) => gameById(e.game_id)?.background_url)?.game_id) || S.games.slice().sort((a, b) => groupHours(b.id) - groupHours(a.id)).find((g) => g.background_url) || { background_url: memberBanner(S.me) };
   const ranked = S.games.filter((g) => rated(g.id).length).sort((a, b) => gameAvg(b.id) - gameAvg(a.id) || rated(b.id).length - rated(a.id).length);
-  const groupHours = S.members.reduce((s, m) => s + memberHours(m.id), 0);
+  const totalHours = S.members.reduce((s, m) => s + memberHours(m.id), 0);
   const favGenre = genreCounts()[0];
   const genreTotal = genreCounts().reduce((s, [, n]) => s + n, 0);
   const mostPlayed = S.games.map((g) => ({ g, h: entriesOf(g.id).reduce((s, e) => s + (+e.hours || 0), 0) })).filter((x) => x.h > 0).sort((a, b) => b.h - a.h).slice(0, 4);
   const maxH = mostPlayed[0]?.h || 1;
   const stats = [
-    ["clock", Math.round(groupHours).toLocaleString("pt-BR") + " h", "horas jogadas"],
+    ["clock", Math.round(totalHours).toLocaleString("pt-BR") + " h", "horas jogadas"],
     ["grid", S.games.length, "jogos na lista"],
     ["trophy", S.entries.filter((e) => e.status === "zerado").length, "zerados"],
     ["star", fmt(avg(S.entries.filter((e) => e.rating != null).map((e) => +e.rating))), "nota média"],
@@ -567,6 +584,7 @@ function viewHome() {
       </div>
     </section>
     <div class="page dash">
+      ${!S.games.length ? emptyCTA("grid", "A biblioteca do grupo ainda está vazia", "Traga seus jogos da Steam ou adicione um jogo. As capas, rankings e gráficos aparecem aqui assim que tiver jogos.") : ""}
       <div class="stat-row">
         ${stats.map(([i, v, l]) => `<div class="stat">${icon(i)}<b>${v}</b><span>${l}</span></div>`).join("")}
         ${favGenre ? `<div class="stat stat-wide" style="${bgVar(S.games.find((g) => (g.genre || "").includes(favGenre[0]) && g.background_url)?.background_url)}"><span class="mini-label">Gênero favorito do grupo</span><b>${esc(favGenre[0])}</b><span>${Math.round((favGenre[1] / genreTotal) * 100)}% dos jogos jogados</span></div>` : ""}
@@ -589,18 +607,18 @@ function viewHome() {
         </section>
       </div>
 
-      <section class="sec">
+      ${ranked.length ? `<section class="sec">
         <h2 class="sec-title">Jogos em destaque do grupo <a href="#/rankings" class="sec-more">ver todos →</a></h2>
-        ${ranked.length ? `<div class="feature-row">${ranked.slice(0, 6).map((g) => `<div class="feature">${poster(g)}<div class="feature-meta">${stars(gameAvg(g.id), "sm")}<b>${fmt(gameAvg(g.id))}</b><span class="muted small">${rated(g.id).length} ${rated(g.id).length === 1 ? "nota" : "notas"}</span></div></div>`).join("")}</div>` : empty("Os jogos com nota aparecem aqui.")}
-      </section>
+        <div class="feature-row">${ranked.slice(0, 6).map((g) => `<div class="feature">${poster(g)}<div class="feature-meta">${stars(gameAvg(g.id), "sm")}<b>${fmt(gameAvg(g.id))}</b><span class="muted small">${rated(g.id).length} ${rated(g.id).length === 1 ? "nota" : "notas"}</span></div></div>`).join("")}</div>
+      </section>` : S.games.length ? `<section class="sec"><h2 class="sec-title">Jogos mais jogados</h2><div class="gcards">${S.games.slice().sort((a, b) => groupHours(b.id) - groupHours(a.id)).slice(0, 8).map((g) => gcard(g, { status: myEntry(g.id)?.status })).join("")}</div></section>` : ""}
 
-      <div class="dash-grid three">
+      ${genreCounts().length ? `<div class="dash-grid three">
         <section class="card"><h2 class="sec-title">Gêneros do grupo</h2>${genreDonut()}</section>
         <section class="card"><h2 class="sec-title">Quem joga o quê</h2>${groupGenreChart(6)}</section>
         <section class="card"><h2 class="sec-title">Mais jogados</h2>
           ${mostPlayed.length ? `<div class="mp">${mostPlayed.map(({ g, h: hh }) => `<a href="#/jogo/${g.id}" class="mp-row">${poster(g, { cls: "xs", link: false })}<div class="grow"><b>${esc(g.title)}</b><i style="width:${(hh / maxH) * 100}%"></i></div><span class="muted small">${Math.round(hh)} h</span></a>`).join("")}</div>` : empty("Registre as horas jogadas para ver aqui.")}
         </section>
-      </div>
+      </div>` : ""}
 
       ${wishPromos()}
 
@@ -713,7 +731,7 @@ function viewLibrary(scopeArg, statusArg) {
     </div>
     ${list.length ? `<div class="gcards">${shown.map((g) => gcard(g, { status: dominant(g), value: scope === "meus" ? myEntry(g.id)?.rating : undefined })).join("")}</div>
       <p class="more-line muted small">Mostrando ${shown.length} de ${list.length} jogos${list.length > shown.length ? ` · <button class="linklike" data-action="lib-more">Carregar mais</button>` : ""}</p>`
-      : empty(base.length ? "Nenhum jogo com esses filtros." : scope === "meus" ? "Você ainda não marcou nenhum jogo. Clique em “Adicionar jogo”." : "Nenhum jogo ainda. Clique em “Adicionar jogo” para adicionar o primeiro!")}
+      : base.length ? empty("Nenhum jogo com esses filtros.") : emptyCTA("grid", scope === "meus" ? "Sua biblioteca está vazia" : "A biblioteca do grupo está vazia", "Traga seus jogos da Steam de uma vez, com capas, gêneros e horas, ou adicione um jogo pela busca.")}
   </div>`;
 }
 function libItem(g, scope) { return gcard(g, { status: myEntry(g.id)?.status, value: scope === "meus" ? myEntry(g.id)?.rating : undefined }); }
@@ -781,7 +799,7 @@ function viewFeed() {
     <div class="cols wide-left">
       <div>
         <div class="seg">${FEED_TABS.map(([k, l]) => `<button class="${f === k ? "on" : ""}" data-action="feed-tab" data-k="${k}">${l}</button>`).join("")}</div>
-        <div class="posts">${posts.map(feedPost).join("") || empty("Nada por aqui ainda.")}</div>
+        <div class="posts">${posts.map(feedPost).join("") || emptyCTA("feed", "O feed ainda está quieto", "Quando alguém avaliar, zerar ou começar um jogo, aparece aqui. Que tal avaliar um jogo que você já zerou?")}</div>
         ${all.length > posts.length ? `<button class="btn ghost wide" data-action="feed-more">Ver mais</button>` : ""}
       </div>
       <aside>
@@ -1182,10 +1200,56 @@ async function importSteam(btn) {
     await refresh();
     if ($modal.querySelector(".onb")) closeOnboarding();
     toast(`${res.games.length} jogos importados da Steam${res.persona ? ` (${res.persona})` : ""}!`);
+    await syncSteamToLibrary();
   } catch (e) {
     toast("Erro: " + e.message);
   }
   btn.disabled = false; btn.textContent = "Importar biblioteca";
+}
+
+// traz os jogos jogados da biblioteca da Steam para a biblioteca do site (com capa, arte, gênero e horas)
+async function syncSteamToLibrary() {
+  const lib = libOf(S.me.id).filter((l) => l.playtime >= 30).sort((a, b) => b.playtime - a.playtime).slice(0, 200);
+  const todo = lib.filter((l) => !myEntry(steamGame(l.appid)?.id));
+  if (!todo.length) { toast("Seus jogos da Steam já estão na biblioteca."); return; }
+  $modal.innerHTML = `<div class="modal-bg"></div><div class="modal-box small-box sync-box" role="dialog" aria-modal="true">
+    <h2>Trazendo seus jogos da Steam</h2><p class="muted small">Buscando capa, gênero e lançamento de cada jogo. Pode levar um minutinho.</p>
+    <div class="hype big"><i><em id="sync-bar" style="width:0%"></em></i><span class="small" id="sync-txt">0 de ${todo.length}</span></div></div>`;
+  const clean = (t) => t.replace(/[™®©]/g, "").trim();
+  const norm = (t) => clean(t).toLowerCase().replace(/[^a-z0-9]/g, "");
+  const recent = Date.now() - 21 * 864e5;
+  let done = 0, added = 0;
+  for (const l of todo) {
+    try {
+      let g = steamGame(l.appid);
+      if (!g) {
+        let hit = null;
+        if (hasRawg()) { const res = await searchGames(clean(l.name)); hit = res.find((r) => norm(r.title) === norm(l.name)) || res.find((r) => norm(r.title).startsWith(norm(l.name)) || norm(l.name).startsWith(norm(r.title))) || null; }
+        g = hit && S.games.find((x) => x.rawg_id === hit.rawg_id);
+        if (!g) {
+          g = await store.addGame({
+            title: clean(l.name), steam_appid: l.appid, rawg_id: hit?.rawg_id ?? null,
+            cover_url: steamImg(l.appid), background_url: hit?.image || steamImg(l.appid, "header"),
+            released: hit?.released || null, metacritic: hit?.metacritic || null,
+            genre: (hit?.genres || []).join(", "), platform: (hit?.platforms || ["PC"]).join(", "),
+          });
+          S.games.push({ ...g, screenshots: [], stores: [] });
+          added++;
+        }
+      }
+      if (!myEntry(g.id)) {
+        const entry = { hours: Math.round(l.playtime / 6) / 10, status: l.last_played && new Date(l.last_played) > recent ? "jogando" : null };
+        await store.saveEntry(g.id, entry);
+        S.entries.push({ game_id: g.id, user_id: S.me.id, ...entry, updated_at: new Date().toISOString() });
+      }
+    } catch (e) { console.warn("Steam → biblioteca:", l.name, e.message); }
+    done++;
+    const bar = document.getElementById("sync-bar"); if (bar) bar.style.width = `${(done / todo.length) * 100}%`;
+    const txt = document.getElementById("sync-txt"); if (txt) txt.textContent = `${done} de ${todo.length} · ${esc(clean(l.name))}`;
+  }
+  closeModal();
+  await refresh();
+  toast(`Pronto! ${done} jogos da Steam na sua biblioteca${added ? ` (${added} novos no grupo)` : ""}.`);
 }
 
 /* ================= comparar ================= */
@@ -1725,7 +1789,7 @@ function viewProfile() {
 const steamImportBlock = (inputId) => `
   <p class="muted small">Traga seus jogos e horas jogadas. Seu perfil da Steam precisa estar com <b>Detalhes dos jogos: Público</b> (Steam → Perfil → Editar perfil → Configurações de privacidade).</p>
   <label>Link do seu perfil da Steam<input id="${inputId}" placeholder="https://steamcommunity.com/id/seu-nome" value="${S.me.steam_id ? `https://steamcommunity.com/profiles/${esc(S.me.steam_id)}` : ""}"></label>
-  <div class="row"><button type="button" class="btn primary" data-action="import-steam" data-input="${inputId}">Importar biblioteca</button>${libOf(S.me.id).length ? `<span class="muted small">${libOf(S.me.id).length} jogos importados. Importe de novo para atualizar as horas.</span>` : ""}</div>`;
+  <div class="row"><button type="button" class="btn primary" data-action="import-steam" data-input="${inputId}">Importar biblioteca</button>${libOf(S.me.id).length ? `<button type="button" class="btn ghost" data-action="sync-steam">Trazer jogos para a biblioteca</button><span class="muted small">${libOf(S.me.id).length} jogos importados. Importe de novo para atualizar as horas.</span>` : ""}</div>`;
 
 // reduz e recorta uma imagem enviada (foto quadrada 256 px; capa 1000×320) e devolve como texto
 function resizeImage(file, w, h, quality) {
@@ -1938,6 +2002,7 @@ document.addEventListener("click", async (ev) => {
     case "delete-feed-comment": return act(() => store.deleteFeedComment(id));
     case "lib-all": ui.libAll = !ui.libAll; return render();
     case "import-steam": return importSteam(el);
+    case "sync-steam": return syncSteamToLibrary();
     case "add-steam": return addFromSteam(+el.dataset.appid, el.dataset.name, el);
     case "list-tab": ui.listTab = el.dataset.k; return render();
     case "toggle-fav": {
