@@ -3,9 +3,9 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261220r";
-import { createStore } from "./store.js?v=20261220r";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261220r";
+import { CONFIG } from "./config.js?v=20261220u";
+import { createStore } from "./store.js?v=20261220u";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261220u";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -275,6 +275,16 @@ function platformBars(es) {
   const c = {}; es.filter((e) => e.platform).forEach((e) => { c[e.platform] = (c[e.platform] || 0) + 1; });
   const rows = Object.entries(c).sort((a, b) => b[1] - a[1]);
   return rows.length ? hbars(rows.map(([k, v], i) => ({ label: esc(k), v, c: CHART[i % CHART.length] }))) : empty("Ainda sem plataforma nas avaliações. Escolha \"Onde jogou\" ao avaliar.");
+}
+// perfil de notas: nota geral, barra por critério e quantas notas de cada valor
+function ratingProfile(rs) {
+  if (!rs.length) return empty("Avalie jogos para ver.");
+  const g = avg(rs.map((e) => +e.rating));
+  const cm = CATS.map(([k, l]) => [l, avg(rs.filter((e) => e[k] != null).map((e) => +e[k]))]);
+  return `<div class="rprof"><div class="rp-left">
+      <div class="rp-geral"><b class="${scoreClass(g)}">${fmt(g)}</b><span>Nota geral<small>média de ${rs.length} ${rs.length === 1 ? "avaliação" : "avaliações"}</small></span></div>
+      <div class="rp-cats">${cm.map(([l, v]) => `<div class="rp-c"><span>${l}</span><i><em class="${scoreClass(v)}" style="width:${(v || 0) * 10}%"></em></i><b class="${scoreClass(v)}">${fmt(v)}</b></div>`).join("")}</div>
+    </div><div class="rp-hist">${distBars(rs)}</div></div>`;
 }
 // quantas notas de cada valor (1 a 10), em colunas
 function distBars(rs) {
@@ -663,7 +673,7 @@ function viewMyDash() {
     </div>
     ${card("Minha atividade", actChart(es, 12, true), { ico: "chart", extra: actSelect() })}
     ${(() => { const yrs = rankYears(es), yr = yrs.includes(ui.myRankYear) ? ui.myRankYear : ""; const list = rs.filter((e) => !yr || entryYear(e) === yr).sort((a, b) => b.rating - a.rating || (+b.hours || 0) - (+a.hours || 0)).map((e) => [e, gameById(e.game_id)]).filter(([, g]) => g);
-      return card(`Meu ranking${yr ? ` de ${yr}` : ""}`, list.length ? `${yr && list[0] ? `<p class="muted small">Seu melhor jogo de ${yr}: <b>${esc(list[0][1].title)}</b> · ★ ${fmt(+list[0][0].rating)}</p>` : ""}<div class="cgrid">${list.slice(0, 10).map(([e, g], i) => `<article class="ccard">${cover(g, "", { inner: `<span class="pd-n r${i + 1}">${i + 1}</span>${isPlat(e) ? `<span class="cv-plat">🏆</span>` : ""}<span class="cv-score">★ ${fmt(+e.rating)}</span>` })}<a href="#/jogo/${g.id}" class="cc-t">${esc(g.title)}</a><span class="cc-s">${esc([e.status ? STATUS[e.status].label : "", entryYear(e)].filter(Boolean).join(" · "))}</span></article>`).join("")}</div>${list.length > 10 ? `<button class="linkbtn" data-action="who" data-id="${me.id}" data-go="rankings" data-year="${yr}">Ver meu ranking completo (${list.length} jogos)</button>` : ""}` : empty(yr ? `Nenhum jogo avaliado em ${yr}.` : "Avalie seus jogos para montar o seu ranking."), { ico: "trophy", extra: yrs.length ? yearPick("myRankYear", yrs) : "" }); })()}
+      return card(`Meu ranking${yr ? ` de ${yr}` : ""}`, list.length ? `${yr && list[0] ? `<p class="muted small">Seu melhor jogo de ${yr}: <b>${esc(list[0][1].title)}</b> · ★ ${fmt(+list[0][0].rating)}</p>` : ""}<div class="cgrid fixed5">${list.slice(0, 10).map(([e, g], i) => `<article class="ccard">${cover(g, "", { inner: `<span class="pd-n r${i + 1}">${i + 1}</span>${isPlat(e) ? `<span class="cv-plat">🏆</span>` : ""}<span class="cv-score">★ ${fmt(+e.rating)}</span>` })}<a href="#/jogo/${g.id}" class="cc-t">${esc(g.title)}</a><span class="cc-s">${esc([e.status ? STATUS[e.status].label : "", entryYear(e)].filter(Boolean).join(" · "))}</span></article>`).join("")}</div>${list.length > 10 ? `<button class="linkbtn" data-action="who" data-id="${me.id}" data-go="rankings" data-year="${yr}">Ver meu ranking completo (${list.length} jogos)</button>` : ""}` : empty(yr ? `Nenhum jogo avaliado em ${yr}.` : "Avalie seus jogos para montar o seu ranking."), { ico: "trophy", extra: yrs.length ? yearPick("myRankYear", yrs) : "" }); })()}
     ${platOf(S.me.id).length ? card("Minhas platinas", `<div class="shelf-g">${platOf(S.me.id).slice(0, 8).map((e) => { const g = gameById(e.game_id); return g ? `<div class="shelf-i">${cover(g, "plat-cv")}<small>${e.platinum_on ? fmtDate(e.platinum_on) : "&nbsp;"}</small></div>` : ""; }).join("")}</div>`, { ico: "trophy", cls: "gold-card", link: "#/meus/platinados", linkText: `Ver todas (${platOf(S.me.id).length})` }) : ""}
     <div class="grid g-2 auto">
       ${toRate.length ? card("Falta avaliar", `<p class="muted small">Jogos que você zerou ou jogou bastante e ainda não deu nota. Só jogos avaliados entram nos dados do grupo.</p><div class="cgrid sm">${toRate.map((g) => `<article class="ccard">${cover(g)}<button class="btn sm" data-action="rate" data-id="${g.id}">${icon("star")} Avaliar</button></article>`).join("")}</div>`, { ico: "star" }) : ""}
@@ -716,7 +726,6 @@ function viewMyGames(st) {
 
 function viewMyStats() {
   const me = S.me, es = entriesBy(me.id), rs = es.filter(isRated), played = es.filter(isPlayed), y = ui.year;
-  const cm = CATS.map(([k, l]) => [l, avg(rs.filter((e) => e[k] != null).map((e) => +e[k]))]);
   const gh = genreHours(played);
   const pl = platOf(me.id);
   return `${pageHead("eu", "Minhas estatísticas", "Só os seus números, incluindo o que veio da Steam.", yearSelect())}
@@ -727,7 +736,7 @@ function viewMyStats() {
       ${card("Onde eu jogo", platformBars(rs), { ico: "pad" })}
     </div>
     ${card("Minha atividade", actChart(es, +ui.range || 12, true), { ico: "chart", extra: `${actSelect()}${rangePills()}` })}
-    ${card("Como eu avalio", cm.some(([, v]) => v != null) ? `<div class="split2"><div class="means">${[...cm, ["Geral", avg(rs.map((e) => +e.rating))]].map(([l, v]) => `<div><b class="${scoreClass(v)}">${fmt(v)}</b><span>${l}</span></div>`).join("")}</div>${distBars(rs)}</div>` : empty("Avalie jogos para ver."), { ico: "star" })}
+    ${card("Como eu avalio", ratingProfile(rs), { ico: "star" })}
     ${(() => { if (!pl.length) return ""; const py = pl.filter((e) => inYear(e.platinum_on, y)), diffs = pl.map((e) => +e.platinum_difficulty).filter(Boolean), hard = pl.filter((e) => e.platinum_difficulty).sort((a, b) => b.platinum_difficulty - a.platinum_difficulty)[0];
       return card("Minhas platinas", `<div class="split2"><div class="plat-nums"><div class="means"><div><b class="gold-t">${pl.length}</b><span>no total</span></div><div><b class="gold-t">${py.length}</b><span>em ${y}</span></div><div><b>${diffs.length ? fmt(avg(diffs)) + "/5" : "–"}</b><span>dificuldade média</span></div></div>
         ${hard ? `<p class="muted small">Mais difícil: <b>${esc(gameById(hard.game_id)?.title || "")}</b> (${hard.platinum_difficulty}/5 · ${DIFF[hard.platinum_difficulty]})</p>` : ""}</div>
@@ -737,34 +746,6 @@ const yearSelect = () => `<select data-change="year" aria-label="Ano">${yearsWit
 const rangePills = () => `<div class="pills">${[["6", "6 meses"], ["12", "1 ano"], ["24", "2 anos"]].map(([k, l]) => `<button class="${ui.range === k ? "on" : ""}" data-action="range" data-k="${k}">${l}</button>`).join("")}</div>`;
 
 // retrospectiva INDIVIDUAL
-function viewMyRetro() {
-  const y = ui.year, me = S.me, es = entriesBy(me.id);
-  const done = es.filter((e) => e.status === "zerado" && inYear(e.finished_on, y));
-  const ratedY = es.filter((e) => isRated(e) && (inYear(e.finished_on, y) || inYear(e.updated_at, y)));
-  const startedY = es.filter((e) => inYear(e.started_on, y));
-  const yearEntries = [...new Set([...done, ...ratedY, ...startedY, ...es.filter((e) => isPlat(e) && inYear(e.platinum_on, y))])];
-  const hoursY = sum(yearEntries.map((e) => +e.hours || 0));
-  const best = ratedY.slice().sort((a, b) => b.rating - a.rating)[0];
-  const worst = ratedY.length > 1 ? ratedY.slice().sort((a, b) => a.rating - b.rating)[0] : null;
-  const genre = genreCount(yearEntries)[0];
-  const busiest = MONTHS.map((m, i) => [m, done.filter((e) => +String(e.finished_on).slice(5, 7) === i + 1).length]).sort((a, b) => b[1] - a[1])[0];
-  const vsGroup = best ? gameAvg(best.game_id) : null;
-  const platY = es.filter((e) => isPlat(e) && inYear(e.platinum_on, y));
-  const hardest = platY.filter((e) => e.platinum_difficulty).sort((a, b) => b.platinum_difficulty - a.platinum_difficulty)[0];
-  const head = pageHead("eu", `Minha retrospectiva · ${y}`, "O seu ano em jogos.", `${yearSelect()}<button class="btn primary" data-action="share-retro" data-scope="eu">${icon("share")} Copiar resumo</button>`);
-  ui.retroText = [`🎮 Minha retrospectiva ${y} (${me.name})`, `${done.length} zerados · ${ratedY.length} avaliados · ${fmtH(hoursY)}`, best ? `⭐ Meu jogo do ano: ${gameById(best.game_id)?.title} (${fmt(+best.rating)})` : "", platY.length ? `🏆 ${platY.length} ${platY.length === 1 ? "platina" : "platinas"}` : "", genre ? `🎯 Gênero do ano: ${genre[0]}` : ""].filter(Boolean).join("\n");
-  if (!yearEntries.length) return head + empty(`Nada registrado em ${y}. Avalie jogos e marque as datas em que começou e zerou.`);
-  return `${head}
-    <section class="wrap-panel">${tiles([["flag", done.length, "jogos zerados", "ok"], ...(platY.length ? [["trophy", platY.length, platY.length === 1 ? "platina" : "platinas", "gold"]] : []), ["star", ratedY.length, "jogos avaliados", "gold"], ["clock", fmtH(hoursY), "horas"], ["grid", genre ? esc(genre[0]) : "–", "gênero do ano"], ["calendar", busiest?.[1] ? busiest[0] : "–", "melhor mês"]])}</section>
-    <div class="grid g-3">
-      ${best ? card("Meu jogo do ano", `<div class="feature">${cover(gameById(best.game_id), "c-md")}<div><b class="feat-t">${esc(gameById(best.game_id).title)}</b><span class="big-score">★ ${fmt(+best.rating)}</span><span class="muted small">${vsGroup != null ? `média do grupo: ${fmt(vsGroup)}` : ""}</span></div></div>`, { ico: "trophy", cls: "gold-card" }) : ""}
-      ${worst ? card("A maior decepção", `<div class="feature">${cover(gameById(worst.game_id), "c-md")}<div><b class="feat-t">${esc(gameById(worst.game_id).title)}</b><span class="big-score q-low">★ ${fmt(+worst.rating)}</span></div></div>`, { ico: "x" }) : ""}
-      ${card("Zerados no ano", done.length ? `<div class="cgrid xs">${done.map((e) => cover(gameById(e.game_id))).join("")}</div>` : empty("Nenhum zerado com data."), { ico: "check" })}
-    </div>
-    ${platY.length ? `<div class="grid g-2">${card("Platinas do ano", `<div class="cgrid xs">${platY.map((e) => cover(gameById(e.game_id), "plat-cv")).join("")}</div><p class="muted small">${platY.length} ${platY.length === 1 ? "platina" : "platinas"} em ${y}</p>`, { ico: "trophy", cls: "gold-card" })}
-      ${hardest ? card("Platina mais difícil do ano", `<div class="feature">${cover(gameById(hardest.game_id), "c-md plat-cv")}<div><b class="feat-t">${esc(gameById(hardest.game_id)?.title || "")}</b><span class="big-score">${hardest.platinum_difficulty}/5</span><span class="muted small">${DIFF[hardest.platinum_difficulty]}${hardest.platinum_on ? ` · ${fmtDate(hardest.platinum_on)}` : ""}</span></div></div>`, { ico: "spark" }) : ""}</div>` : ""}
-    ${card("Mês a mês", monthBars(es, y), { ico: "calendar" })}`;
-}
 function memberBanner(m) {
   if (safeImg(m.cover_url)) return safeImg(m.cover_url);
   const chosen = gameById(m.banner_game);
@@ -816,14 +797,14 @@ function viewGroupDash() {
     ${ratedNote()}
     <div class="grid g-3">
       ${card(lbl("Top 5 do grupo", "Meu top 5", (n) => `Top 5 de ${n}`), top.length ? `<div class="rows">${top.map((g, i) => rankRow(g, i)).join("")}</div>` : empty("Ninguém avaliou um jogo ainda."), { ico: "trophy", link: "#/rankings", linkText: "Rankings" })}
-      ${card(lbl("Atividade do grupo", "Minha atividade", (n) => `Atividade de ${n}`), actChart(rs, 12), { ico: "chart", extra: actSelect() })}
       ${card(lbl("Gêneros do grupo", "Meus gêneros", (n) => `Gêneros de ${n}`), donut(genreCount(rs), gg.length, "jogos"), { ico: "grid" })}
+      ${card("Avaliações recentes", recent.length ? `<div class="rows">${recent.map((e) => { const g = gameById(e.game_id), m = member(e.user_id), rv = (e.review || "").trim(); return g ? `<a href="#/jogo/${g.id}" class="row al-top">${cover(g, "c-xs", { link: false })}<span class="row-t"><b>${esc(g.title)}</b><small>${esc(m.name)} · ${ago(e.updated_at)}</small>${rv ? reviewHtml(e, 110, "q") : ""}</span>${score(+e.rating)}</a>` : ""; }).join("")}</div>` : empty("Nenhuma avaliação ainda."), { ico: "chat", link: "#/feed", linkText: "Feed" })}
     </div>
-    <div class="grid ${w ? "" : "g-3"}">
+    ${card(lbl("Atividade do grupo", "Minha atividade", (n) => `Atividade de ${n}`), actChart(rs, 12, true), { ico: "chart", extra: actSelect() })}
+    ${w ? "" : `<div class="grid g-2">
       ${w ? "" : card("Quem mais avalia", memberPodium(per.slice(0, 5), (v) => `${v}`), { ico: "users" })}
       ${w ? "" : card("Maior treta", treta && spread(treta.id) >= 2 ? `<a href="#/jogo/${treta.id}" class="feature">${cover(treta, "c-md", { link: false })}<div><b class="feat-t">${esc(treta.title)}</b><span class="muted small">notas de ${fmt(Math.min(...ratedOf(treta.id).map((e) => +e.rating)))} a ${fmt(Math.max(...ratedOf(treta.id).map((e) => +e.rating)))}</span><span class="av-row">${ratedOf(treta.id).map((e) => `<span class="avs">${avatar(member(e.user_id), "xs")}${score(+e.rating)}</span>`).join("")}</span></div></a>` : empty("Quando duas pessoas discordarem muito de um jogo, aparece aqui."), { ico: "spark" })}
-      ${card("Avaliações recentes", recent.length ? `<div class="rows">${recent.map((e) => { const g = gameById(e.game_id), m = member(e.user_id), rv = (e.review || "").trim(); return g ? `<a href="#/jogo/${g.id}" class="row al-top">${cover(g, "c-xs", { link: false })}<span class="row-t"><b>${esc(g.title)}</b><small>${esc(m.name)} · ${ago(e.updated_at)}</small>${rv ? reviewHtml(e, 110, "q") : ""}</span>${score(+e.rating)}</a>` : ""; }).join("")}</div>` : empty("Nenhuma avaliação ainda."), { ico: "chat", link: "#/feed", linkText: "Feed" })}
-    </div>`;
+    </div>`}`;
 }
 
 /* ---------- feed (só avaliações e reviews) ---------- */
@@ -963,7 +944,6 @@ const specialCards = () => { const w = specialWinners(); return w.length ? `<div
 function viewGroupStats() {
   const y = ui.year, rs = ratedEntries();
   const gh = genreHours(rs);
-  const cm = CATS.map(([k, l]) => [l, avg(rs.filter((e) => e[k] != null).map((e) => +e[k]))]);
   const per = S.members.filter((m) => !groupWho() || m.id === groupWho()).map((m) => ({ m, n: ratedBy(m.id).length, a: avg(ratedBy(m.id).map((e) => +e.rating)), h: sum(ratedBy(m.id).map((e) => +e.hours || 0)), z: ratedBy(m.id).filter((e) => e.status === "zerado" && inYear(e.finished_on, y)).length }));
   return `${pageHead("grupo", lbl("Estatísticas do grupo", "Minhas estatísticas", (n) => `Estatísticas de ${n}`), whoSub("Só com jogos avaliados pelos membros."), yearSelect())}${whoFilter()}
     ${tiles([["star", rs.length, "avaliações"], ["grid", groupGames().length, "jogos avaliados"], ["flag", groupZerados(y).length, `zerados em ${y}`, "ok"], ["clock", fmtH(sum(rs.map((e) => +e.hours || 0))), "horas (jogos avaliados)"]])}
@@ -974,7 +954,7 @@ function viewGroupStats() {
       ${card(lbl("Onde o grupo joga", "Onde eu jogo", (n) => `Onde ${n} joga`), platformBars(rs), { ico: "pad" })}
     </div>
     ${card(lbl("Atividade do grupo", "Minha atividade", (n) => `Atividade de ${n}`), actChart(rs, +ui.range || 12, true), { ico: "chart", extra: `${actSelect()}${rangePills()}` })}
-    ${card(lbl("Como o grupo avalia", "Como eu avalio", (n) => `Como ${n} avalia`), rs.length ? `<div class="split2"><div class="means">${[...cm, ["Geral", avg(rs.map((e) => +e.rating))]].map(([l, v]) => `<div><b class="${scoreClass(v)}">${fmt(v)}</b><span>${l}</span></div>`).join("")}</div>${distBars(rs)}</div>` : empty("Sem avaliações ainda."), { ico: "star" })}
+    ${card(lbl("Como o grupo avalia", "Como eu avalio", (n) => `Como ${n} avalia`), ratingProfile(rs), { ico: "star" })}
     ${groupWho() ? "" : card("Membro a membro", `<div class="table-wrap"><table class="table"><thead><tr><th>Membro</th><th>Avaliados</th><th>Nota média</th><th>Horas</th><th>Zerados ${y}</th></tr></thead><tbody>${per.map((p) => `<tr><td><a href="#/membro/${p.m.id}" class="tcell">${avatar(p.m, "xs")}${esc(p.m.name)}</a></td><td>${p.n}</td><td>${p.a != null ? score(p.a) : "–"}</td><td>${fmtH(p.h)}</td><td>${p.z}</td></tr>`).join("")}</tbody></table></div>`, { ico: "users" })}`;
 }
 
@@ -1024,29 +1004,141 @@ function viewChallenges() {
 }
 
 /* ---------- retrospectiva do GRUPO ---------- */
-function viewGroupRetro() {
-  const y = ui.year, rs = ratedEntries().filter((e) => inYear(e.finished_on, y) || inYear(e.updated_at, y));
-  const done = rs.filter((e) => e.status === "zerado" && inYear(e.finished_on, y));
-  const games = [...new Set(rs.map((e) => e.game_id))].map(gameById).filter(Boolean);
-  const yAvg = (g) => weighted(rs.filter((e) => e.game_id === g.id).map((e) => +e.rating));
-  const goty = games.slice().sort((a, b) => yAvg(b) - yAvg(a) || rs.filter((e) => e.game_id === b.id).length - rs.filter((e) => e.game_id === a.id).length);
-  const treta = games.filter((g) => rs.filter((e) => e.game_id === g.id).length > 1).sort((a, b) => spread(b.id) - spread(a.id))[0];
-  const per = S.members.filter((m) => !groupWho() || m.id === groupWho()).map((m) => { const mine = rs.filter((e) => e.user_id === m.id); return { m, n: mine.length, z: mine.filter((e) => done.includes(e)).length, h: sum(mine.map((e) => +e.hours || 0)) }; });
-  const genre = genreCount(rs)[0];
-  const head = pageHead("grupo", `${lbl("Retrospectiva do grupo", "Minha retrospectiva", (n) => `Retrospectiva de ${n}`)} · ${y}`, whoSub("O ano do grupo, só com jogos avaliados."), `${yearSelect()}<button class="btn primary" data-action="share-retro">${icon("share")} Copiar resumo</button>`) + whoFilter();
-  ui.retroText = [`🎮 Retrospectiva ${y} · ${groupWho() ? member(groupWho()).name : CONFIG.groupName}`, `${rs.length} avaliações · ${done.length} zerados · ${fmtH(sum(rs.map((e) => +e.hours || 0)))}`, goty[0] ? `🏆 Jogo do ano do grupo: ${goty[0].title} (${fmt(yAvg(goty[0]))})` : "", genre ? `🎯 Gênero do ano: ${genre[0]}` : ""].filter(Boolean).join("\n");
-  if (!rs.length) return head + empty(`${lbl("O grupo não avaliou", "Você não avaliou", (n) => `${n} não avaliou`)} jogos em ${y}.`);
-  const top = (f) => per.filter((p) => f(p) > 0).sort((a, b) => f(b) - f(a))[0];
-  const awards = [["⭐", "Mais avaliações", top((p) => p.n), (p) => `${p.n} jogos`], ["🏁", "Mais zerados", top((p) => p.z), (p) => `${p.z} zerados`], ["⏳", "Mais horas", top((p) => p.h), (p) => fmtH(p.h)]].filter(([, , p]) => p);
-  return `${head}
-    ${tiles([["star", rs.length, "avaliações"], ["flag", done.length, "zerados", "ok"], ...(S.entries.some((e) => isPlat(e) && whoOk(e) && inYear(e.platinum_on, y)) ? [["trophy", S.entries.filter((e) => isPlat(e) && whoOk(e) && inYear(e.platinum_on, y)).length, "platinas", "gold"]] : []), ["grid", games.length, "jogos diferentes"], ["clock", fmtH(sum(rs.map((e) => +e.hours || 0))), "horas"], ["spark", genre ? esc(genre[0]) : "–", "gênero do ano"]])}
-    <div class="grid ${groupWho() ? "g-2" : "g-3"}">
-      ${goty[0] ? card(lbl("Jogo do ano do grupo", "Meu jogo do ano", (n) => `Jogo do ano de ${n}`), `<a href="#/jogo/${goty[0].id}" class="feature">${cover(goty[0], "c-md", { link: false })}<div><b class="feat-t">${esc(goty[0].title)}</b><span class="big-score">★ ${fmt(yAvg(goty[0]))}</span><span class="muted small">${rs.filter((e) => e.game_id === goty[0].id).length} avaliações</span></div></a>`, { ico: "trophy", cls: "gold-card" }) : ""}
-      ${groupWho() ? "" : card("Prêmios da galera", awards.length ? `<div class="titles">${awards.map(([ic, t, p, f]) => `<a href="#/membro/${p.m.id}" class="ttl"><span class="ttl-i">${ic}</span><span class="row-t"><small>${t}</small><b>${esc(p.m.name)}</b><small>${f(p)}</small></span>${avatar(p.m, "sm")}</a>`).join("")}</div>` : empty("–"), { ico: "users" })}
-      ${groupWho() ? "" : card("Maior treta do ano", treta && spread(treta.id) >= 2 ? `<a href="#/jogo/${treta.id}" class="feature">${cover(treta, "c-md", { link: false })}<div><b class="feat-t">${esc(treta.title)}</b><span class="av-row">${ratedOf(treta.id).map((e) => `<span class="avs">${avatar(member(e.user_id), "xs")}${score(+e.rating)}</span>`).join("")}</span></div></a>` : empty("O grupo concordou em tudo esse ano."), { ico: "spark" })}
+/* ============================ RETROSPECTIVAS (evento anual) ============================ */
+const uniqBy = (arr, k) => { const seen = new Set(); return arr.filter((x) => { const v = k(x); if (seen.has(v)) return false; seen.add(v); return true; }); };
+// quantos jogos mostrar num top para fechar as linhas certinho (5 por linha)
+const topN = (n) => (n >= 10 ? 10 : n >= 5 ? 5 : n);
+function rtCollage(games) {
+  const list = uniqBy(games.filter(Boolean), (g) => g.id);
+  if (!list.length) return "";
+  const fill = []; while (fill.length < 21) fill.push(...list); // repete para preencher o mosaico
+  return `<div class="rt-collage" aria-hidden="true">${fill.slice(0, 21).map((g) => cover(g, "", { link: false })).join("")}</div>`;
+}
+const rtHead = (n, title, sub = "") => `<header class="rt-h"><span class="rt-n">${n}</span><div><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ""}</div></header>`;
+const rtStat = (v, label, sub = "", cls = "") => `<div class="rt-stat ${cls}"><b>${v}</b><span>${label}</span>${sub ? `<small>${sub}</small>` : ""}</div>`;
+// atividade de cada mês (qualquer registro: nota, zerado, começou, platina)
+function monthActivity(es, y) {
+  const by = MONTHS.map(() => 0);
+  es.forEach((e) => [e.finished_on, isRated(e) && !e.finished_on ? e.updated_at : null, e.started_on, isPlat(e) ? e.platinum_on : null].forEach((d) => { if (d && inYear(d, y)) by[+String(d).slice(5, 7) - 1]++; }));
+  return by;
+}
+function rtMonths(by) {
+  const max = Math.max(...by, 1), best = by.indexOf(Math.max(...by));
+  return `<div class="mbars rt-mbars">${by.map((v, i) => `<div class="mb ${i === best && v ? "best" : ""}" title="${MONTHS[i]}: ${v}"><span>${v || ""}</span><i style="height:${(v / max) * 100}%"></i><small>${MONTHS[i]}</small></div>`).join("")}</div>`;
+}
+const MONTHS_FULL = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+function persona({ zer, hours, genres, avgR, reviews, plats, n }) {
+  const P = [
+    [plats >= 2, "🏆", "O Caçador de Troféus", `Platina é com você: ${plats} jogos fechados em 100%.`],
+    [zer >= 5, "🏁", "O Completista", `Zerou ${zer} jogos no ano. Começou, terminou.`],
+    [hours >= 300, "⏳", "O Maratonista", `${fmtH(hours)} de jogo. Isso é dedicação.`],
+    [genres >= 5, "🧭", "O Explorador", `Passou por ${genres} gêneros diferentes.`],
+    [avgR != null && avgR >= 8.5 && n >= 3, "😇", "O Coração Mole", `Média ${fmt(avgR)}: você gosta de quase tudo.`],
+    [avgR != null && avgR <= 6.5 && n >= 3, "🧐", "O Crítico Exigente", `Média ${fmt(avgR)}: difícil te impressionar.`],
+    [reviews >= 3, "✍️", "O Escritor", `${reviews} reviews escritas no ano.`],
+    [true, "🎮", "O Aventureiro", "Jogou do seu jeito, no seu ritmo."],
+  ].filter((p) => p[0]);
+  return { main: P[0], others: P.slice(1, 4) };
+}
+function rtGoty(g, label, scoreV, extra) {
+  return `<section class="rt-goty" style="${bgVar(artUrl(g))}">
+    ${cover(g, "rt-goty-cv")}
+    <div class="rt-goty-t"><span class="rt-kicker gold">${label}</span><h2><a href="#/jogo/${g.id}">${esc(g.title)}</a></h2>
+      <div class="rt-goty-s"><b>★ ${fmt(scoreV)}</b><span>${esc([year(g), genresOf(g).slice(0, 2).join(", ")].filter(Boolean).join(" · "))}</span></div>${extra || ""}</div>
+  </section>`;
+}
+
+function viewMyRetro() {
+  const y = ui.year, me = S.me, es = entriesBy(me.id);
+  const ratedY = es.filter((e) => isRated(e) && entryYear(e) === y).sort((a, b) => b.rating - a.rating || (+b.hours || 0) - (+a.hours || 0));
+  const done = es.filter((e) => e.status === "zerado" && inYear(e.finished_on, y));
+  const started = es.filter((e) => inYear(e.started_on, y));
+  const platY = es.filter((e) => isPlat(e) && inYear(e.platinum_on, y));
+  const yearEs = uniqBy([...ratedY, ...done, ...started, ...platY], (e) => e.game_id);
+  const games = yearEs.map((e) => gameById(e.game_id)).filter(Boolean);
+  const hours = sum(yearEs.map((e) => +e.hours || 0));
+  const reviews = ratedY.filter((e) => (e.review || "").trim()).length;
+  const gc = genreCount(yearEs), genre = gc[0];
+  const months = monthActivity(es, y), bestM = months.indexOf(Math.max(...months));
+  const avgR = avg(ratedY.map((e) => +e.rating));
+  const best = ratedY[0], worst = ratedY.length >= 3 ? ratedY[ratedY.length - 1] : null;
+  const others = (gid) => S.entries.filter((e) => e.game_id === gid && e.user_id !== me.id && isRated(e));
+  const cmp = ratedY.map((e) => { const o = others(e.game_id); return o.length ? { e, oAvg: avg(o.map((x) => +x.rating)) } : null; }).filter(Boolean);
+  const diff = cmp.slice().sort((a, b) => Math.abs(b.e.rating - b.oAvg) - Math.abs(a.e.rating - a.oAvg))[0];
+  const myCmp = avg(cmp.map((c) => +c.e.rating)), grpCmp = avg(cmp.map((c) => c.oAvg));
+  const P = persona({ zer: done.length, hours, genres: gc.length, avgR, reviews, plats: platY.length, n: ratedY.length });
+  const hardest = platY.filter((e) => e.platinum_difficulty).sort((a, b) => b.platinum_difficulty - a.platinum_difficulty)[0];
+  ui.retroText = [`🎮 Minha retrospectiva ${y} · ${me.name}`, `${games.length} jogos · ${fmtH(hours)} · ${done.length} zerados · ${ratedY.length} avaliados${platY.length ? ` · ${platY.length} 🏆` : ""}`, best ? `⭐ Jogo do ano: ${gameById(best.game_id)?.title} (${fmt(+best.rating)})` : "", genre ? `🎯 Gênero do ano: ${genre[0]}` : "", `${P.main[1]} ${P.main[2]}`].filter(Boolean).join("\n");
+  const actions = `${yearSelect()}<button class="btn primary" data-action="share-retro">${icon("share")} Copiar resumo</button>`;
+  const hero = `<section class="rt-hero">${rtCollage(games)}<div class="rt-hero-t"><span class="rt-kicker">${scopeChip("eu")} Retrospectiva ${y}</span><h1>O seu ano em jogos,<br><em>${esc(me.name)}</em></h1>
+    <p>${yearEs.length ? `${games.length} ${games.length === 1 ? "jogo" : "jogos"}, ${fmtH(hours)} e ${ratedY.length} ${ratedY.length === 1 ? "nota" : "notas"}. Vem ver como foi.` : `Nada registrado em ${y} ainda.`}</p><div class="rt-actions">${actions}</div></div></section>`;
+  if (!yearEs.length) return `<div class="rt">${hero}${empty(`Avalie jogos e marque quando começou e zerou para montar a sua retrospectiva de ${y}.`)}</div>`;
+  return `<div class="rt">${hero}
+    <section class="rt-sec">${rtHead("01", "O ano em números")}
+      <div class="rt-stats">${rtStat(games.length, games.length === 1 ? "jogo jogado" : "jogos jogados")}${rtStat(fmtH(hours), "de jogo", hours >= 24 ? `≈ ${fmt(hours / 24)} dias seguidos` : "")}${rtStat(done.length, done.length === 1 ? "zerado" : "zerados", "", "ok")}${rtStat(ratedY.length, ratedY.length === 1 ? "avaliação" : "avaliações", avgR != null ? `média ${fmt(avgR)}` : "")}${platY.length ? rtStat(platY.length, platY.length === 1 ? "platina" : "platinas", "", "gold") : rtStat(reviews, reviews === 1 ? "review" : "reviews")}</div></section>
+    ${best ? rtGoty(gameById(best.game_id), "02 · Seu jogo do ano", +best.rating, `${catChips(best) ? `<div class="cats">${catChips(best)}</div>` : ""}${(best.review || "").trim() && !best.review_spoiler ? `<q class="rt-q">${esc(best.review.trim().slice(0, 220))}${best.review.trim().length > 220 ? "…" : ""}</q>` : ""}${others(best.game_id).length ? `<span class="rt-note">O grupo deu ${fmt(avg(others(best.game_id).map((x) => +x.rating)))} em média.</span>` : ""}`) : ""}
+    ${ratedY.length >= 2 ? `<section class="rt-sec">${rtHead("03", `Seu top ${Math.min(5, ratedY.length)} de ${y}`)}<div class="rt-top" style="--cols:${Math.min(5, ratedY.length)}">${ratedY.slice(0, 5).map((e, i) => { const g = gameById(e.game_id); return g ? `<a href="#/jogo/${g.id}" class="rt-top-i">${cover(g, "", { link: false, inner: `<span class="rt-rank">${i + 1}</span>` })}<b>${esc(g.title)}</b><span>★ ${fmt(+e.rating)}</span></a>` : ""; }).join("")}</div></section>` : ""}
+    <div class="rt-two">
+      <section class="rt-sec">${rtHead("04", genre ? `Você foi de <em>${esc(genre[0])}</em>` : "Seus gêneros", genre ? `${Math.round((genre[1] / sum(gc.map(([, n]) => n))) * 100)}% dos seus jogos do ano` : "")}${donut(gc, games.length, "jogos")}</section>
+      <section class="rt-sec">${rtHead("05", months[bestM] ? `<em>${MONTHS_FULL[bestM][0].toUpperCase() + MONTHS_FULL[bestM].slice(1)}</em> foi o seu mês` : "Mês a mês", months[bestM] ? `${months[bestM]} ${months[bestM] === 1 ? "registro" : "registros"} entre notas, jogos começados e zerados` : "")}${rtMonths(months)}</section>
     </div>
-    ${card("Top 10 do ano", `<div class="cgrid">${goty.slice(0, 10).map((g, i) => coverCard(g, { value: yAvg(g), sub: `#${i + 1} · ${rs.filter((e) => e.game_id === g.id).length} votos` })).join("")}</div>`, { ico: "star" })}
-    ${card("Zerados mês a mês", monthBars(rs, y), { ico: "calendar" })}`;
+    <section class="rt-persona"><span class="rt-kicker">06 · Seu perfil gamer de ${y}</span><div class="rt-p-main"><span class="rt-p-ico">${P.main[1]}</span><div><h2>${P.main[2]}</h2><p>${P.main[3]}</p></div></div>
+      ${P.others.length ? `<div class="rt-p-others"><span>Também:</span>${P.others.map((p) => `<span class="tag">${p[1]} ${p[2]}</span>`).join("")}</div>` : ""}</section>
+    ${cmp.length || worst ? `<div class="rt-two">
+      ${cmp.length ? `<section class="rt-sec">${rtHead("07", "Você vs. o grupo", `Nos ${cmp.length} ${cmp.length === 1 ? "jogo" : "jogos"} que vocês avaliaram em comum`)}
+        <div class="rt-vs"><div><b class="${scoreClass(myCmp)}">${fmt(myCmp)}</b><span>sua média</span></div><i>×</i><div><b class="${scoreClass(grpCmp)}">${fmt(grpCmp)}</b><span>média do grupo</span></div></div>
+        <p class="rt-verdict">${Math.abs(myCmp - grpCmp) < 0.3 ? "Vocês pensam igualzinho." : myCmp > grpCmp ? "Você é mais generoso que a galera." : "Você é mais exigente que a galera."}</p>
+        ${diff && Math.abs(diff.e.rating - diff.oAvg) >= 1 ? `<p class="muted small">Onde mais discordou: <b>${esc(gameById(diff.e.game_id)?.title || "")}</b>. Você deu ${fmt(+diff.e.rating)}, o grupo ${fmt(diff.oAvg)}.</p>` : ""}</section>` : ""}
+      ${worst ? `<section class="rt-sec rt-low">${rtHead("08", "A maior decepção")}<a href="#/jogo/${worst.game_id}" class="feature">${cover(gameById(worst.game_id), "c-md", { link: false })}<div><b class="feat-t">${esc(gameById(worst.game_id)?.title || "")}</b><span class="big-score q-low">★ ${fmt(+worst.rating)}</span><span class="muted small">Nem todo jogo é para todo mundo.</span></div></a></section>` : ""}
+    </div>` : ""}
+    ${platY.length ? `<section class="rt-sec rt-gold">${rtHead("🏆", `${platY.length} ${platY.length === 1 ? "platina" : "platinas"} em ${y}`, hardest ? `A mais difícil: ${esc(gameById(hardest.game_id)?.title || "")} (${hardest.platinum_difficulty}/5 · ${DIFF[hardest.platinum_difficulty]})` : "")}
+      <div class="shelf-g">${platY.map((e) => { const g = gameById(e.game_id); return g ? `<div class="shelf-i">${cover(g, "plat-cv")}<small>${fmtDate(e.platinum_on)}</small></div>` : ""; }).join("")}</div></section>` : ""}
+    <section class="rt-end"><h2>Que venha ${+y + 1}! 🎮</h2><p>Compartilhe com a galera e compare as retrospectivas.</p><div class="rt-actions"><button class="btn primary" data-action="share-retro">${icon("share")} Copiar resumo</button><a class="btn" href="#/retro">Ver a retrospectiva do grupo</a></div></section>
+  </div>`;
+}
+
+function viewGroupRetro() {
+  const y = ui.year, w = groupWho(), N = S.members.length;
+  const rs = ratedEntries().filter((e) => entryYear(e) === y);
+  const done = rs.filter((e) => e.status === "zerado" && inYear(e.finished_on, y));
+  const plats = S.entries.filter((e) => isPlat(e) && (!w || e.user_id === w) && inYear(e.platinum_on, y));
+  const games = uniqBy(rs.map((e) => gameById(e.game_id)).filter(Boolean), (g) => g.id);
+  const hours = sum(rs.map((e) => +e.hours || 0)), reviews = rs.filter((e) => (e.review || "").trim()).length;
+  const votes = (g) => rs.filter((e) => e.game_id === g.id);
+  const yScore = (g) => weighted(votes(g).map((e) => +e.rating));
+  const goty = games.slice().sort((a, b) => yScore(b) - yScore(a) || votes(b).length - votes(a).length);
+  const gc = genreCount(rs), genre = gc[0];
+  const months = monthActivity(rs, y), bestM = months.indexOf(Math.max(...months));
+  const name = w ? member(w).name : CONFIG.groupName;
+  ui.retroText = [`🎮 Retrospectiva ${y} · ${name}`, `${rs.length} avaliações · ${games.length} jogos · ${done.length} zerados · ${fmtH(hours)}${plats.length ? ` · ${plats.length} 🏆` : ""}`, goty[0] ? `🏆 Jogo do ano: ${goty[0].title} (${fmt(yScore(goty[0]))})` : "", genre ? `🎯 Gênero do ano: ${genre[0]}` : ""].filter(Boolean).join("\n");
+  const actions = `${yearSelect()}<button class="btn primary" data-action="share-retro">${icon("share")} Copiar resumo</button>`;
+  const hero = `<section class="rt-hero grp">${rtCollage(games)}<div class="rt-hero-t"><span class="rt-kicker">${scopeChip("grupo")} Retrospectiva ${y}</span><h1>O ano ${w ? "de" : "do"}<br><em>${esc(name)}</em></h1>
+    <p>${rs.length ? `${rs.length} ${rs.length === 1 ? "avaliação" : "avaliações"} em ${games.length} ${games.length === 1 ? "jogo" : "jogos"}${w ? "" : `, de ${N} ${N === 1 ? "membro" : "membros"}`}. Só jogos avaliados entram aqui.` : `Ninguém avaliou jogos em ${y} ainda.`}</p><div class="rt-actions">${actions}</div></div></section>`;
+  if (!rs.length) return `<div class="rt">${hero}${whoFilter()}${empty(`Nenhuma avaliação em ${y}.`)}</div>`;
+  // prêmios da galera (só com o grupo todo)
+  const per = S.members.map((m) => { const mine = rs.filter((e) => e.user_id === m.id); return { m, n: mine.length, z: mine.filter((e) => done.includes(e)).length, h: sum(mine.map((e) => +e.hours || 0)), a: avg(mine.map((e) => +e.rating)), g: genreCount(mine).length, r: mine.filter((e) => (e.review || "").trim()).length }; });
+  const top = (f, ok = (p) => f(p) > 0) => per.filter(ok).sort((a, b) => f(b) - f(a))[0];
+  const soft = top((p) => p.a, (p) => p.n >= 2), hard = top((p) => -p.a, (p) => p.n >= 2 && p !== soft);
+  const awards = w || N < 2 ? [] : [["⭐", "Mais avaliações", top((p) => p.n), (p) => `${p.n} jogos`], ["🏁", "Mais zerados", top((p) => p.z), (p) => `${p.z} zerados`], ["⏳", "Maratonista", top((p) => p.h), (p) => fmtH(p.h)], ["😇", "Coração mole", soft, (p) => `média ${fmt(p.a)}`], ["🧐", "Crítico exigente", hard, (p) => `média ${fmt(p.a)}`], ["🧭", "Explorador", top((p) => p.g), (p) => `${p.g} gêneros`], ["✍️", "Escritor", top((p) => p.r), (p) => `${p.r} reviews`]].filter(([, , p]) => p).slice(0, 6);
+  const treta = games.filter((g) => votes(g).length > 1).map((g) => { const r = votes(g).map((e) => +e.rating); return { g, s: Math.max(...r) - Math.min(...r) }; }).sort((a, b) => b.s - a.s)[0];
+  const popular = games.slice().sort((a, b) => votes(b).length - votes(a).length)[0];
+  const g1 = goty[0];
+  return `<div class="rt">${hero}${whoFilter()}
+    <section class="rt-sec">${rtHead("01", "O ano em números")}
+      <div class="rt-stats">${rtStat(rs.length, rs.length === 1 ? "avaliação" : "avaliações", `média ${fmt(avg(rs.map((e) => +e.rating)))}`)}${rtStat(games.length, games.length === 1 ? "jogo diferente" : "jogos diferentes")}${rtStat(done.length, done.length === 1 ? "zerado" : "zerados", "", "ok")}${rtStat(fmtH(hours), "de jogo", hours >= 24 ? `≈ ${fmt(hours / 24)} dias seguidos` : "")}${plats.length ? rtStat(plats.length, plats.length === 1 ? "platina" : "platinas", "", "gold") : rtStat(reviews, reviews === 1 ? "review" : "reviews")}</div></section>
+    ${g1 ? rtGoty(g1, `02 · Jogo do ano ${w ? `de ${esc(name)}` : "do grupo"}`, yScore(g1), `<div class="rt-voters">${votes(g1).map((e) => `<span class="avs">${avatar(member(e.user_id), "xs")}${score(+e.rating)}</span>`).join("")}</div><span class="rt-note">${votes(g1).length} ${votes(g1).length === 1 ? "voto" : "votos"}${w ? "" : ` · nota do ranking (quem não avaliou conta como ${RANK_PRIOR})`}</span>`) : ""}
+    ${goty.length >= 2 ? `<section class="rt-sec">${rtHead("03", `Top ${topN(goty.length)} de ${y}`)}<div class="cgrid fixed5" style="--cols:${Math.min(5, topN(goty.length))}">${goty.slice(0, topN(goty.length)).map((g, i) => `<article class="ccard">${cover(g, "", { inner: `<span class="pd-n r${i + 1}">${i + 1}</span><span class="cv-score">★ ${fmt(yScore(g))}</span>` })}<a href="#/jogo/${g.id}" class="cc-t">${esc(g.title)}</a><span class="cc-s">${votes(g).length} ${votes(g).length === 1 ? "voto" : "votos"}</span></article>`).join("")}</div></section>` : ""}
+    ${awards.length ? `<section class="rt-sec">${rtHead("04", "Prêmios da galera", "Quem mandou bem em cada categoria")}<div class="rt-awards" style="--cols:${awards.length}">${awards.map(([ic, t, p, f]) => `<a href="#/membro/${p.m.id}" class="rt-aw"><span class="rt-aw-i">${ic}</span><small>${t}</small>${avatar(p.m, "lg")}<b>${esc(p.m.name)}</b><span>${f(p)}</span></a>`).join("")}</div></section>` : ""}
+    ${(treta && treta.s >= 2) || (popular && votes(popular).length >= 2) ? `<div class="rt-two">
+      ${treta && treta.s >= 2 ? `<section class="rt-sec">${rtHead("🔥", "A maior treta", `As notas variaram ${fmt(treta.s)} pontos`)}<a href="#/jogo/${treta.g.id}" class="feature">${cover(treta.g, "c-md", { link: false })}<div><b class="feat-t">${esc(treta.g.title)}</b><span class="av-row">${votes(treta.g).map((e) => `<span class="avs">${avatar(member(e.user_id), "xs")}${score(+e.rating)}</span>`).join("")}</span></div></a></section>` : ""}
+      ${popular && votes(popular).length >= 2 ? `<section class="rt-sec">${rtHead("👥", "O jogo da galera", `${votes(popular).length} ${w ? "avaliações" : "pessoas avaliaram"}`)}<a href="#/jogo/${popular.id}" class="feature">${cover(popular, "c-md", { link: false })}<div><b class="feat-t">${esc(popular.title)}</b><span class="big-score">★ ${fmt(avg(votes(popular).map((e) => +e.rating)))}</span><span class="av-row">${votes(popular).map((e) => avatar(member(e.user_id), "xs")).join("")}</span></div></a></section>` : ""}
+    </div>` : ""}
+    <div class="rt-two">
+      <section class="rt-sec">${rtHead("05", genre ? `O ano foi de <em>${esc(genre[0])}</em>` : "Gêneros", genre ? `${Math.round((genre[1] / sum(gc.map(([, n]) => n))) * 100)}% dos jogos avaliados` : "")}${donut(gc, games.length, "jogos")}</section>
+      <section class="rt-sec">${rtHead("06", months[bestM] ? `<em>${MONTHS_FULL[bestM][0].toUpperCase() + MONTHS_FULL[bestM].slice(1)}</em> foi o mês mais ativo` : "Mês a mês")}${rtMonths(months)}</section>
+    </div>
+    <section class="rt-end"><h2>Que venha ${+y + 1}! 🎮</h2><p>Valeu, ${esc(w ? name : "galera")}. Bora jogar mais junto no ano que vem.</p><div class="rt-actions"><button class="btn primary" data-action="share-retro">${icon("share")} Copiar resumo</button><a class="btn" href="#/eu/retro">Ver a minha retrospectiva</a></div></section>
+  </div>`;
 }
 
 /* ---------- listas da galera ---------- */
