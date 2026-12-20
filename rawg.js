@@ -13,15 +13,27 @@ async function get(path, params = {}) {
   return r.json();
 }
 
+// Siglas que a galera usa e que o RAWG não entende sozinho
+const ALIASES = {
+  gta: "grand theft auto", rdr: "red dead redemption", cod: "call of duty", lol: "league of legends",
+  cs: "counter-strike", csgo: "counter-strike", cs2: "counter-strike 2", bg3: "baldur's gate 3",
+  botw: "breath of the wild", totk: "tears of the kingdom", gow: "god of war", re: "resident evil",
+  mk: "mortal kombat", ac: "assassin's creed", tlou: "the last of us", pvz: "plants vs zombies",
+  r6: "rainbow six", wow: "world of warcraft", ff: "final fantasy",
+};
+const expand = (q) => q.trim().split(/\s+/).map((w, i) => (i === 0 && ALIASES[w.toLowerCase()]) || w).join(" ");
+
 export async function searchGames(q, signal) {
   const url = new URL(API + "/games");
   url.searchParams.set("key", CONFIG.rawgKey);
-  url.searchParams.set("search", q);
-  url.searchParams.set("page_size", "8");
+  url.searchParams.set("search", expand(q));
+  url.searchParams.set("page_size", "12");
   const r = await fetch(url, { signal });
   if (!r.ok) throw new Error(`RAWG respondeu ${r.status}`);
   const data = await r.json();
-  return (data.results || []).map((g) => ({
+  // os mais populares primeiro, assim o jogo principal aparece antes das DLCs
+  const ranked = (data.results || []).slice().sort((a, b) => (b.added || 0) - (a.added || 0)).slice(0, 8);
+  return ranked.map((g) => ({
     rawg_id: g.id,
     title: g.name,
     year: g.released ? g.released.slice(0, 4) : "",

@@ -6,7 +6,7 @@ export const CONFIG = {
 
   // Chave do RAWG, o banco de jogos usado na busca (https://rawg.io/apidocs).
   // Ela fica visível no site; o RAWG foi feito para ser usado assim.
-  rawgKey: "",
+  rawgKey: "d1bb872b9e104e8192e48e6483caad52",
 
   // Dados do Supabase (veja o LEIA-ME.md).
   // Enquanto estiverem vazios, o site roda em "modo demonstração":
