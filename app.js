@@ -973,6 +973,35 @@ function viewCompare(id) {
 }
 
 /* ============================ PÁGINA DO JOGO ============================ */
+// completa sozinho os dados que faltam (sobre, imagens, lojas, Metacritic...) de jogos que vieram da Steam
+const enriched = new Set();
+async function enrichGame(g) {
+  if (!g || !hasRawg() || enriched.has(g.id)) return;
+  const missing = !g.description || !g.screenshots.length || !g.stores.length || !g.developers;
+  if (!missing) return;
+  enriched.add(g.id);
+  try {
+    let rid = g.rawg_id;
+    if (!rid) {
+      const res = await searchGames(cleanName(g.title));
+      const hit = res.find((r) => normName(r.title) === normName(g.title)) || res.find((r) => normName(r.title).startsWith(normName(g.title)) || normName(g.title).startsWith(normName(r.title)));
+      if (!hit || S.games.some((x) => x.rawg_id === hit.rawg_id && x.id !== g.id)) return;
+      rid = hit.rawg_id;
+    }
+    const d = await gameDetails(rid);
+    const patch = {};
+    for (const k of ["description", "developers", "playtime", "metacritic", "released", "genre", "platform", "background_url", "slug"]) if (!g[k] && d[k]) patch[k] = d[k];
+    if (!g.screenshots.length && d.screenshots.length) patch.screenshots = d.screenshots;
+    if (!g.stores.length && d.stores.length) patch.stores = d.stores;
+    if (!g.rawg_id) patch.rawg_id = rid;
+    if (!g.steam_appid && d.steam_appid) patch.steam_appid = d.steam_appid;
+    if (!g.cover_url && d.cover_url) patch.cover_url = d.cover_url;
+    if (!Object.keys(patch).length) return;
+    await store.updateGame(g.id, patch);
+    Object.assign(g, patch);
+    if (currentGameId() === g.id && !userBusy()) render();
+  } catch (e) { console.warn("Completar dados:", g.title, e.message); }
+}
 function viewGame(id) {
   const g = gameById(id);
   if (!g) return empty("Jogo não encontrado.", `<a href="#/jogos" class="btn">Jogos do grupo</a>`);
@@ -998,6 +1027,7 @@ function viewGame(id) {
       ${g.description ? `<div class="desc ${ui.descOpen ? "open" : ""}">${esc(g.description).split(/\n+/).map((p) => `<p>${p}</p>`).join("")}</div><button class="linkbtn" data-action="toggle-desc">${ui.descOpen ? "Mostrar menos" : "Ler mais"}</button>` : empty("Sem descrição.")}`;
   }
   const owners = S.members.filter((m) => libGame(m.id, steamId(g)));
+  setTimeout(() => enrichGame(g), 0);
   return `
     <section class="gbanner" style="${bgVar(artUrl(g))}"></section>
     <section class="ghead">
