@@ -1,5 +1,5 @@
 // Camada de dados: "demo" (salva no navegador) ou "supabase" (online, compartilhado).
-import { CONFIG } from "./config.js";
+import { CONFIG } from "./config.js?v=20261220c";
 
 const uid = () =>
   globalThis.crypto?.randomUUID?.() ??

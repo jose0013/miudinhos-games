@@ -3,9 +3,9 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js";
-import { createStore } from "./store.js";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js";
+import { CONFIG } from "./config.js?v=20261220c";
+import { createStore } from "./store.js?v=20261220c";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261220c";
 
 /* ============================ constantes ============================ */
 const STATUS = {
