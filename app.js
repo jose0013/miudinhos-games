@@ -3,9 +3,9 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261220g";
-import { createStore } from "./store.js?v=20261220g";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261220g";
+import { CONFIG } from "./config.js?v=20261220h";
+import { createStore } from "./store.js?v=20261220h";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261220h";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -360,6 +360,38 @@ function specialWinners() {
 }
 
 /* ============================ inicialização ============================ */
+/* ---------- abas e prateleiras: arrastar para o lado ---------- */
+function scrollFade(el) {
+  el.classList.toggle("more-l", el.scrollLeft > 4);
+  el.classList.toggle("more-r", el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+}
+function setupScrollers() {
+  document.querySelectorAll(".tabs, .shelf-g").forEach((el) => {
+    scrollFade(el);
+    if (el.dataset.drag) return;
+    el.dataset.drag = "1";
+    el.addEventListener("scroll", () => scrollFade(el), { passive: true });
+    // rodinha do mouse vira rolagem para o lado
+    el.addEventListener("wheel", (ev) => { if (el.scrollWidth > el.clientWidth && Math.abs(ev.deltaY) > Math.abs(ev.deltaX)) { el.scrollLeft += ev.deltaY; ev.preventDefault(); } }, { passive: false });
+    el.addEventListener("pointerdown", (ev) => { if (ev.pointerType !== "mouse" || ev.button !== 0) return; drag = { el, x0: ev.clientX, s0: el.scrollLeft, moved: false }; });
+  });
+  // a aba escolhida sempre aparece inteira
+  document.querySelectorAll(".tabs .tab.on").forEach((t) => { const p = t.parentElement, r = t.getBoundingClientRect(), pr = p.getBoundingClientRect(); if (r.left < pr.left || r.right > pr.right) p.scrollLeft += r.left - pr.left - 24; scrollFade(p); });
+}
+let drag = null; // arrasto com o mouse (um só por vez)
+window.addEventListener("pointermove", (ev) => {
+  if (!drag) return;
+  const dx = ev.clientX - drag.x0;
+  if (!drag.moved && Math.abs(dx) > 5) { drag.moved = true; drag.el.classList.add("dragging"); }
+  if (drag.moved) drag.el.scrollLeft = drag.s0 - dx;
+});
+window.addEventListener("pointerup", () => {
+  if (!drag) return;
+  if (drag.moved) { drag.el.classList.remove("dragging"); window.addEventListener("click", (e) => { e.stopPropagation(); e.preventDefault(); }, { capture: true, once: true }); }
+  drag = null;
+});
+window.addEventListener("resize", () => document.querySelectorAll(".tabs, .shelf-g").forEach(scrollFade));
+
 /* ---------- instalar no celular ---------- */
 let installEvt = null;
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; });
@@ -572,6 +604,7 @@ function render() {
   $main.innerHTML = `<div class="page">${(V[view] || viewMyDash)(id, sub)}</div>` + footer();
   ui.whoActive = "";
   if (pricePending.size) setTimeout(loadPendingPrices, 0);
+  setupScrollers();
   if (ui.focusQ) { const q = document.getElementById("q"); q?.focus(); q?.setSelectionRange(q.value.length, q.value.length); ui.focusQ = false; }
 }
 const footer = () => `<footer class="foot">${esc(CONFIG.groupName)} · feito pela galera${hasRawg() ? ` · dados de jogos: <a href="https://rawg.io" target="_blank" rel="noopener">RAWG</a>` : ""} · <a href="privacidade.html">Privacidade</a></footer>`;

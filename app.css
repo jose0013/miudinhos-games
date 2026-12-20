@@ -770,3 +770,27 @@ i.me { background: var(--accent-2); } i.ot { background: var(--blue); }
 .pdiff .chips { gap: 6px; } .pdiff .chip { height: 32px; padding: 0 13px; } .pdiff small { font-weight: 400; }
 .plat-more .f2 { grid-template-columns: 170px minmax(0, 1fr); }
 @media (max-width: 720px) { .plat-more .f2 { grid-template-columns: 1fr; } }
+/* v8.3: nome no menu, barras de rolagem e abas arrastáveis */
+.brand-t b { font-size: .9rem; letter-spacing: 0; white-space: normal; overflow: visible; line-height: 1.1; }
+.brand-t small { font-size: .58rem; letter-spacing: .08em; white-space: nowrap; }
+html { scrollbar-width: thin; scrollbar-color: #3a3256 transparent; }
+* { scrollbar-width: thin; scrollbar-color: #3a3256 transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #3a3256; border-radius: 99px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: #4d4373; background-clip: padding-box; border: 2px solid transparent; }
+::-webkit-scrollbar-button { display: none; height: 0; width: 0; }
+::-webkit-scrollbar-corner { background: transparent; }
+/* menu lateral: barra só aparece ao passar o mouse */
+body.app .side { scrollbar-color: transparent transparent; }
+body.app .side:hover { scrollbar-color: #3a3256 transparent; }
+body.app .side::-webkit-scrollbar-thumb { background: transparent; }
+body.app .side:hover::-webkit-scrollbar-thumb { background: #3a3256; background-clip: padding-box; }
+/* abas: arrastar para o lado, com sombra indicando que tem mais */
+.tabs, .shelf-g { cursor: grab; user-select: none; -webkit-user-select: none; }
+.tabs.dragging, .shelf-g.dragging { cursor: grabbing; }
+.tabs.dragging *, .shelf-g.dragging * { pointer-events: none; }
+.tabs.more-r { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+.tabs.more-l { -webkit-mask-image: linear-gradient(90deg, transparent, #000 15%); mask-image: linear-gradient(90deg, transparent, #000 15%); }
+.tabs.more-l.more-r { -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+.shelf-g { scrollbar-width: none; } .shelf-g::-webkit-scrollbar { display: none; }
