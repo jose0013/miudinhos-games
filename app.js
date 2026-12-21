@@ -3,9 +3,9 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261221p";
-import { createStore } from "./store.js?v=20261221p";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261221p";
+import { CONFIG } from "./config.js?v=20261222a";
+import { createStore } from "./store.js?v=20261222a";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222a";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -71,7 +71,7 @@ const ui = {
   q: "", genre: "", platform: "", sort: "nota", libLimit: 48, feedTab: "", feedLimit: 20, openThreads: new Set(), reactPick: null,
   rankTab: "jogos", rankCat: "rating", rankSel: null, rankMetric: "media", profTab: "geral", gameTab: "geral", listTab: "desejados",
   year: String(new Date().getFullYear()), range: "12", cmpA: null, cmpB: null, addAs: "", draft: null, descOpen: false, libAll: false,
-  drawPeople: null, drawMode: "algum", drawResult: null,
+  drawPeople: null, drawMode: "", drawOut: new Set(), drawWon: null, drawIdle: null, spinning: false, drawMute: (() => { try { return !!localStorage.getItem("miudinhos-roleta-mudo"); } catch { return false; } })(),
 };
 const $top = document.getElementById("top");
 const $main = document.getElementById("main");
@@ -812,6 +812,8 @@ function updateShell() {
 /* ============================ rotas ============================ */
 function render() {
   if (!S.me) return;
+  if (ui.spinning && location.hash === "#/sorteio" && document.getElementById("reel")) { ui.renderLater = true; return; } // não interrompe a roleta
+  ui.spinning = false;
   const [, view = "", id, sub] = location.hash.slice(1).split("/");
   // página de notificações: destaca o que era novo ao entrar e marca tudo como visto
   if (view !== "notificacoes") ui.notifSeen = null;
@@ -1531,34 +1533,99 @@ function openPickList(gid) {
         <button class="btn" data-action="new-list" data-game="${gid}">${icon("plus")} Criar uma lista nova com este jogo</button></div></div>`;
 }
 
-/* ---------- sorteio ---------- */
-function drawPool() {
-  const people = ui.drawPeople ?? S.members.map((m) => m.id);
-  if (!people.length) return [];
-  return S.games.filter((g) => {
-    const es = entriesOf(g.id), w = (pid) => es.some((e) => e.user_id === pid && wants(e));
-    return ui.drawMode === "todos" ? people.every(w) : people.some(w);
-  });
+/* ---------- sorteio: roleta de capas ---------- */
+const DRAW_MODES = [["algum", "Alguém quer", "Jogos na lista de desejos de pelo menos uma pessoa."], ["todos", "Todos querem", "Jogos que estão na lista de desejos de todo mundo escolhido."], ["tem", "Todos têm na Steam", "Jogos que todo mundo escolhido já tem na Steam. É só abrir e jogar."], ["parado", "Parados na Steam", "Jogos da Steam com menos de 2 horas, para tirar a poeira da biblioteca."]];
+const drawPeople = () => ui.drawPeople ?? S.members.map((m) => m.id);
+const drawKey = (x) => (x.g ? "g" + x.g.id : "a" + x.appid);
+// cada item: jogo do site (g) ou só da Steam (appid + nome)
+function drawAll(mode) {
+  const ps = drawPeople(); if (!ps.length) return [];
+  if (mode === "algum" || mode === "todos") return S.games.filter((g) => { const w = (u) => entriesOf(g.id).some((e) => e.user_id === u && wants(e)); return mode === "todos" ? ps.every(w) : ps.some(w); }).map((g) => ({ g, name: g.title, appid: steamId(g) }));
+  const libs = ps.map((u) => new Map(libOf(u).map((l) => [l.appid, l])));
+  const base = mode === "tem" ? [...libs[0].values()].filter((l) => libs.every((m) => m.has(l.appid))) : uniqBy(libs.flatMap((m) => [...m.values()].filter((l) => (l.playtime || 0) < 120)), (l) => l.appid);
+  return base.map((l) => { const g = steamGame(l.appid); return { g, name: g?.title || cleanName(l.name), appid: l.appid }; });
+}
+const drawMode = () => (DRAW_MODES.some(([k]) => k === ui.drawMode) ? ui.drawMode : (DRAW_MODES.find(([k]) => drawAll(k).length > 1) || DRAW_MODES[0])[0]);
+const drawPool = () => drawAll(drawMode()).filter((x) => !ui.drawOut.has(drawKey(x)));
+const shuffle = (a) => { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; };
+const drawCover = (x, cls = "") => cover(x.g || { title: x.name, cover_url: x.appid ? steamImg(x.appid) : "" }, cls, { link: false });
+const reelHtml = (strip, hit = -1) => strip.map((x, i) => `<span class="reel-i ${i === hit ? "mid hit" : ""}">${drawCover(x)}</span>`).join("");
+const reelAt = (i) => `translate3d(calc(-1 * (${i.toFixed(3)} * (var(--rw) + 14px) + var(--rw) / 2)), 0, 0)`;
+function drawWin(x) {
+  const ps = drawPeople().map(member), id = steamId(x.g) || x.appid;
+  const quer = x.g ? ps.filter((m) => entriesOf(x.g.id).some((e) => e.user_id === m.id && wants(e))) : [], tem = ps.filter((m) => libGame(m.id, id));
+  const who = (l, t) => (l.length ? `<span class="dw-w">${l.map((m) => avatar(m, "xs")).join("")}${l.length === ps.length && ps.length > 1 ? `todo mundo ${t[1]}` : `${l.map((m) => esc(m.name)).join(" e ")} ${l.length > 1 ? t[2] : t[0]}`}</span>` : "");
+  return `<span class="rt-kicker">A roleta escolheu</span><h2>${esc(x.name)}</h2>
+    <div class="dw-i">${who(quer, ["quer", "quer", "querem"])}${who(tem, ["tem na Steam", "tem na Steam", "têm na Steam"])}</div>
+    <div class="dw-a">${x.g ? `<a class="btn primary" href="#/jogo/${x.g.id}">Ver jogo</a>` : `<a class="btn primary" href="https://store.steampowered.com/app/${x.appid}/" target="_blank" rel="noopener">${icon("steam")} Ver na Steam</a>`}
+      <button class="btn" data-action="draw">${icon("dice")} Sortear de novo</button><button class="btn" data-action="draw-skip">${icon("x")} Esse não</button><button class="btn" data-action="draw-copy">${icon("share")} Copiar para o grupo</button></div>`;
 }
 function viewDraw() {
-  const people = ui.drawPeople ?? S.members.map((m) => m.id), pool = drawPool(), res = ui.drawResult && gameById(ui.drawResult);
-  return `${pageHead("grupo", "O que vamos jogar?", "Sorteio entre a lista de desejos.", `<a class="btn" href="#/desejos">${icon("back")} Quero comprar</a>`)}
-    <div class="grid g-2">
-      ${card("Quem vai jogar?", `<div class="chips">${S.members.map((m) => `<label class="chip ${people.includes(m.id) ? "on" : ""}"><input type="checkbox" class="sr" data-draw-person="${m.id}" ${people.includes(m.id) ? "checked" : ""}>${avatar(m, "xs")}${esc(m.name)}</label>`).join("")}</div>
-        <div class="chips">${[["algum", "Desejo de qualquer um"], ["todos", "Só o que todos querem"]].map(([k, l]) => `<label class="chip ${ui.drawMode === k ? "on" : ""}"><input type="radio" class="sr" name="drawMode" value="${k}" ${ui.drawMode === k ? "checked" : ""} data-draw-mode>${l}</label>`).join("")}</div>
-        <p class="muted small">${pool.length} ${pool.length === 1 ? "jogo" : "jogos"} na roleta</p>
-        <div class="cgrid xs">${pool.slice(0, 18).map((g) => cover(g, "", { link: false })).join("")}</div>
-        <button class="btn primary lg" data-action="draw" ${pool.length ? "" : "disabled"}>${icon("dice")} Sortear!</button>`, { ico: "users" })}
-      ${card("Resultado", `<div id="roulette" class="roulette">${res ? `${cover(res, "c-lg")}<b>${esc(res.title)}</b><a class="btn" href="#/jogo/${res.id}">Ver jogo</a>` : `<div class="roulette-q">?</div><p class="muted">Aperte sortear</p>`}</div>`, { ico: "dice" })}
-    </div>`;
+  const ps = drawPeople(), mode = drawMode(), all = drawAll(mode), pool = drawPool(), won = ui.drawWon;
+  const noSteam = (mode === "tem" || mode === "parado") ? ps.filter((u) => !libOf(u).length).map((u) => esc(member(u).name)) : [];
+  if (!won && !ui.drawIdle?.length) ui.drawIdle = shuffle(pool).slice(0, 12);
+  const idle = ui.drawIdle || [], strip = won ? ui.drawStrip : idle.length ? Array.from({ length: idle.length * Math.ceil((idle.length + 16) / idle.length) }, (_, i) => idle[i % idle.length]) : [];
+  const why = !ps.length ? "Escolha pelo menos uma pessoa." : noSteam.length ? `${noSteam.join(" e ")} ainda não importou a Steam.` : all.length > pool.length && pool.length < 2 ? "Você tirou quase todos os jogos. Toque neles embaixo para devolver." : "Precisa de pelo menos 2 jogos. Escolha outra opção em “De onde sortear”.";
+  return `${pageHead("grupo", "O que vamos jogar?", "Escolha quem vai jogar e deixe a roleta decidir.", `<a class="btn" href="#/desejos">${icon("back")} Quero comprar</a>`)}
+    <div class="draw-c"><div><span class="label">Quem vai jogar</span><div class="chips">${S.members.map((m) => `<label class="chip ${ps.includes(m.id) ? "on" : ""}"><input type="checkbox" class="sr" data-draw-person="${m.id}" ${ps.includes(m.id) ? "checked" : ""}>${avatar(m, "xs")}${esc(m.id === S.me.id ? "Eu" : m.name)}</label>`).join("")}</div></div>
+      <div><span class="label">De onde sortear</span><div class="chips">${DRAW_MODES.map(([k, l]) => `<label class="chip ${mode === k ? "on" : ""}"><input type="radio" class="sr" name="drawMode" value="${k}" ${mode === k ? "checked" : ""} data-draw-mode>${l}<span class="tab-n">${drawAll(k).length}</span></label>`).join("")}</div></div>
+      <p class="muted small">${DRAW_MODES.find(([k]) => k === mode)[2]}</p></div>
+    <section class="draw ${won ? "won" : ""}" id="draw">
+      <button class="draw-s" data-action="draw-sound" title="${ui.drawMute ? "Ligar" : "Desligar"} o som" aria-label="${ui.drawMute ? "Ligar" : "Desligar"} o som">${ui.drawMute ? "🔇" : "🔊"}</button>
+      <div class="reel">${strip.length ? `<div class="reel-s ${won ? "" : "idle"}" id="reel" style="${won ? `transform:${reelAt(ui.drawIdx)}` : `--n:${idle.length}`}">${reelHtml(strip, won ? ui.drawIdx : -1)}</div>` : ""}<i class="reel-m"></i></div>
+      <div class="draw-r" id="draw-r" aria-live="polite">${won ? drawWin(won) : pool.length > 1 ? `<button class="btn primary lg" data-action="draw">${icon("dice")} Girar a roleta</button><small class="muted">${pool.length} jogos na roleta</small>` : `<p class="muted">${why}</p>`}</div>
+    </section>
+    ${all.length ? card(`Na roleta <span class="tab-n">${pool.length}</span>`, `<p class="muted small">Toque num jogo para tirar ou devolver.</p><div class="cgrid draw-l">${all.slice(0, ui.drawAllOpen ? 400 : 20).map((x) => `<button class="${ui.drawOut.has(drawKey(x)) ? "out" : ""}" data-action="draw-toggle" data-k="${drawKey(x)}" title="${esc(x.name)}" aria-pressed="${!ui.drawOut.has(drawKey(x))}">${drawCover(x)}</button>`).join("")}</div>${all.length > 20 ? `<button class="linkbtn" data-action="draw-more">${ui.drawAllOpen ? "Mostrar menos" : `Ver todos os ${all.length}`}</button>` : ""}`, { ico: "dice" }) : ""}`;
 }
+let drawAudio;
+function drawTick(freq = 900, vol = 0.03, dur = 0.03) {
+  if (ui.drawMute) return;
+  try {
+    drawAudio ||= new (window.AudioContext || window.webkitAudioContext)();
+    const o = drawAudio.createOscillator(), g = drawAudio.createGain(), t = drawAudio.currentTime;
+    o.type = "triangle"; o.frequency.value = freq; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(drawAudio.destination); o.start(t); o.stop(t + dur);
+  } catch {}
+}
+// a fita é montada com o sorteado numa posição fixa; o que para no meio é sempre o resultado
 function spin() {
-  const pool = drawPool(); if (!pool.length) return;
-  const box = document.getElementById("roulette"), final = pool[Math.floor(Math.random() * pool.length)];
-  let i = 0, delay = matchMedia("(prefers-reduced-motion: reduce)").matches ? 500 : 50;
-  const tick = () => { const g = pool[i++ % pool.length]; box.innerHTML = `${cover(g, "c-lg", { link: false })}<b>${esc(g.title)}</b>`; delay *= 1.13; if (delay < 450) setTimeout(tick, delay); else { ui.drawResult = final.id; render(); } };
-  tick();
+  const pool = drawPool(); if (pool.length < 2 || ui.spinning) return;
+  const won = pool[Math.floor(Math.random() * pool.length)], idx = 46, strip = [];
+  while (strip.length < idx + 8) { const s = shuffle(pool); if (strip.length && drawKey(s[0]) === drawKey(strip.at(-1))) s.push(s.shift()); strip.push(...s); }
+  strip.length = idx + 8;
+  const others = pool.filter((x) => drawKey(x) !== drawKey(won)), any = (no) => { const o = others.filter((x) => drawKey(x) !== no); const l = o.length ? o : others; return l[Math.floor(Math.random() * l.length)]; };
+  strip[idx] = won; strip[idx - 1] = any(); strip[idx + 1] = any(drawKey(strip[idx - 1]));
+  Object.assign(ui, { drawWon: null, drawStrip: strip, drawIdx: idx, spinning: true });
+  const box = document.getElementById("draw"), res = document.getElementById("draw-r");
+  let reel = document.getElementById("reel"); reel.className = "reel-s"; reel.style.transform = reelAt(3); reel.innerHTML = reelHtml(strip);
+  box.classList.remove("won"); box.classList.add("spin"); box.style.removeProperty("--tint");
+  res.innerHTML = `<p class="draw-w">Girando…</p><button class="linkbtn" data-action="draw-fast">Pular</button>`;
+  const from = 3, stop = idx + (Math.random() - 0.5) * 0.7, T = 5600, settle = 450, t0 = performance.now(), items = reel.children; let last = -1;
+  box.scrollIntoView({ block: "center", behavior: "smooth" });
+  ui.drawFast = false;
+  const lock = document.querySelectorAll(".draw-c, .draw-l"); lock.forEach((x) => (x.inert = true));
+  const frame = (now) => {
+    if (!reel.isConnected) { ui.spinning = false; return; }
+    const t = ui.drawFast ? T + settle : now - t0, k = Math.min(1, t / T), s = Math.max(0, Math.min(1, (t - T) / settle));
+    const i = s ? stop + (idx - stop) * (1 - Math.pow(1 - s, 3)) : from + (stop - from) * (1 - Math.pow(1 - k, 4));
+    reel.style.transform = reelAt(i);
+    const m = Math.round(i);
+    if (m !== last) { items[last]?.classList.remove("mid"); items[m]?.classList.add("mid"); last = m; drawTick(620 + 380 * k); }
+    if (t < T + settle) return requestAnimationFrame(frame);
+    Object.assign(ui, { spinning: false, drawWon: won });
+    lock.forEach((x) => (x.inert = false));
+    items[idx].classList.add("mid", "hit"); box.classList.remove("spin"); box.classList.add("won"); res.innerHTML = drawWin(won);
+    [523, 659, 784, 1047].forEach((f, n) => setTimeout(() => drawTick(f, 0.06, 0.28), n * 90));
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const c = document.createElement("div"); c.className = "conf"; const cs = ["#a78bfa", "#f5b942", "#34d399", "#60a5fa", "#f472b6"];
+      c.innerHTML = Array.from({ length: 36 }, (_, n) => `<i style="--x:${Math.round((Math.random() - 0.5) * 720)}px;--y:${Math.round(-60 - Math.random() * 220)}px;--r:${Math.round(Math.random() * 720)}deg;--d:${(Math.random() * 0.15).toFixed(2)}s;background:${cs[n % 5]}"></i>`).join("");
+      box.append(c); setTimeout(() => c.remove(), 2400);
+    }
+    if (ui.renderLater) { ui.renderLater = false; setTimeout(() => { if (!ui.spinning) render(); }, 2500); }
+  };
+  requestAnimationFrame(frame);
 }
+const drawReset = () => { ui.drawWon = null; ui.drawIdle = null; };
 
 /* ============================ AMIGOS ============================ */
 function viewFriends() {
@@ -2314,6 +2381,12 @@ document.addEventListener("click", async (ev) => {
     }
     case "add-steam": return addFromSteam(+el.dataset.appid, el.dataset.name, el);
     case "draw": return spin();
+    case "draw-fast": ui.drawFast = true; return;
+    case "draw-skip": if (ui.drawWon) { const k = drawKey(ui.drawWon); ui.drawOut.add(k); document.querySelector(`.draw-l [data-k="${k}"]`)?.classList.add("out"); } if (drawPool().length > 1) return spin(); drawReset(); return render();
+    case "draw-toggle": if (ui.spinning) return; { const k = el.dataset.k; if (!ui.drawOut.delete(k)) ui.drawOut.add(k); } drawReset(); return render();
+    case "draw-more": ui.drawAllOpen = !ui.drawAllOpen; return render();
+    case "draw-sound": ui.drawMute = !ui.drawMute; try { localStorage.setItem("miudinhos-roleta-mudo", ui.drawMute ? "1" : ""); } catch {} el.textContent = ui.drawMute ? "🔇" : "🔊"; el.title = `${ui.drawMute ? "Ligar" : "Desligar"} o som`; return;
+    case "draw-copy": return copy(`🎲 A roleta do ${CONFIG.groupName} escolheu: ${ui.drawWon.name}! Bora jogar?`, "Copiado! É só colar no grupo.");
     case "toggle-fav": { const on = !el.classList.contains("on"); el.classList.toggle("on", on); el.setAttribute("aria-pressed", on); el.form.favorite.value = on ? "1" : ""; return; }
     case "remove-entry":
       if (await ask("Tirar este jogo da sua lista? Suas notas, horas e review dele serão apagadas.", "Remover")) await act(() => store.saveEntry(id, {}), "Removido da sua lista");
@@ -2359,9 +2432,9 @@ document.addEventListener("change", (ev) => {
   if (t.dataset.drawPerson) {
     const set = new Set(ui.drawPeople ?? S.members.map((m) => m.id));
     t.checked ? set.add(t.dataset.drawPerson) : set.delete(t.dataset.drawPerson);
-    ui.drawPeople = [...set]; ui.drawResult = null; return render();
+    ui.drawPeople = [...set]; drawReset(); return render();
   }
-  if (t.matches("[data-draw-mode]")) { ui.drawMode = t.value; ui.drawResult = null; return render(); }
+  if (t.matches("[data-draw-mode]")) { ui.drawMode = t.value; drawReset(); return render(); }
   if (t.matches("[data-add-as]")) { ui.addAs = t.value; return; }
   if (t.matches("[data-art]")) { ui.draft = { ...(ui.draft || {}), banner_game: t.value || null }; return render(); }
   if (t.dataset.upload) {

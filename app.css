@@ -489,9 +489,6 @@ svg.line { width: 100%; height: auto; display: block; overflow: visible; }
 .shot:hover img { transform: scale(1.04); }
 .desc { color: var(--soft); font-size: .92rem; line-height: 1.65; max-height: 9.5em; overflow: hidden; display: flex; flex-direction: column; gap: 10px; mask-image: linear-gradient(180deg, #000 60%, transparent); }
 .desc.open { max-height: none; mask-image: none; }
-.roulette { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; min-height: 360px; text-align: center; }
-.roulette > b { font: 800 1.3rem var(--head); }
-.roulette-q { width: 180px; aspect-ratio: 2 / 3; border-radius: var(--r); border: 2px dashed var(--line-2); display: grid; place-items: center; font: 800 4rem var(--head); color: var(--muted); }
 
 /* ---------- formulários e janelas ---------- */
 .form { display: flex; flex-direction: column; gap: 16px; }
@@ -1369,3 +1366,44 @@ a.t4-slot:hover { border-color: var(--accent); color: var(--accent-2); }
 .tinted .pbanner, .tinted .gbanner { background-color: transparent; -webkit-mask-image: linear-gradient(#000 45%, transparent); mask-image: linear-gradient(#000 45%, transparent); }
 .tinted .pbanner::after, .tinted .gbanner::after { background: linear-gradient(0deg, rgba(12,10,20,.75), rgba(12,10,20,.45) 55%, rgba(12,10,20,.15)); }
 @media (max-width: 720px) { .gs span { font-size: .56rem; } }
+
+/* ---------- roleta do sorteio ---------- */
+.draw-c { display: flex; flex-wrap: wrap; gap: 16px 40px; }
+.draw-c > div { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.draw-c > p { flex-basis: 100%; }
+.draw { --rw: 168px; position: relative; display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 34px 0 30px; border-radius: 20px; border: 1px solid var(--line-2); overflow: hidden; isolation: isolate; background: radial-gradient(600px 320px at 50% 38%, rgba(139,92,246,.3), transparent 70%), var(--panel); transition: border-color .4s; }
+.draw.won { border-color: var(--gold); }
+.draw.won::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 160px; width: 900px; height: 900px; margin: -450px; background: repeating-conic-gradient(rgba(245,185,66,.1) 0 9deg, transparent 9deg 24deg); -webkit-mask-image: radial-gradient(#000 20%, transparent 62%); mask-image: radial-gradient(#000 20%, transparent 62%); animation: raios 40s linear infinite; }
+@keyframes raios { to { transform: rotate(360deg); } }
+.draw-s { position: absolute; right: 14px; top: 14px; z-index: 3; width: 38px; height: 38px; border-radius: 10px; background: rgba(12,10,20,.6); border: 1px solid var(--line-2); font-size: 1rem; }
+.reel { position: relative; width: 100%; height: calc(var(--rw) * 1.5 + 36px); overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); }
+.reel-s { position: absolute; left: 50%; top: 18px; display: flex; gap: 14px; will-change: transform; }
+.reel-s.idle { animation: fita calc(var(--n) * 3.2s) linear infinite; }
+@keyframes fita { from { transform: translate3d(calc(-6 * (var(--rw) + 14px) - var(--rw) / 2), 0, 0); } to { transform: translate3d(calc(-1 * (6 + var(--n)) * (var(--rw) + 14px) - var(--rw) / 2), 0, 0); } }
+.reel-i { flex: none; width: var(--rw); opacity: .5; transform: scale(.9); transition: transform .14s, opacity .14s; }
+.reel-i .cv { width: 100%; }
+.reel-s.idle .reel-i { opacity: .7; }
+.reel-i.mid { opacity: 1; transform: scale(1); }
+.reel-i.hit { transform: scale(1.06); transition: transform .4s cubic-bezier(.2,1.8,.4,1); }
+.reel-i.hit .cv { box-shadow: 0 0 0 3px var(--gold), 0 0 50px rgba(245,185,66,.5); }
+.reel-m { position: absolute; left: 50%; top: 0; bottom: 0; width: 0; pointer-events: none; }
+.reel-m::before, .reel-m::after { content: ""; position: absolute; left: -10px; border: 10px solid transparent; }
+.reel-m::before { top: 0; border-top-color: var(--gold); border-bottom: 0; } .reel-m::after { bottom: 0; border-bottom-color: var(--gold); border-top: 0; }
+.draw-r { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 138px; padding: 0 20px; text-align: center; }
+.draw-r h2 { font-size: 1.9rem; font-weight: 800; overflow-wrap: anywhere; }
+.draw-w { font: 700 1.1rem var(--head); color: var(--soft); }
+.dw-i { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; color: var(--soft); font-size: .86rem; }
+.dw-w { display: inline-flex; align-items: center; gap: 6px; }
+.dw-a { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
+.draw.won .draw-r > * { animation: sobe .45s both; } .draw.won .draw-r > :nth-child(2) { animation-delay: .08s; } .draw.won .draw-r > :nth-child(n+3) { animation-delay: .18s; }
+@keyframes sobe { from { opacity: 0; transform: translateY(12px); } }
+.conf { position: absolute; left: 50%; top: 170px; z-index: 2; pointer-events: none; }
+.conf i { position: absolute; width: 9px; height: 14px; border-radius: 2px; opacity: 0; animation: confete 2s cubic-bezier(.15,.7,.4,1) var(--d) both; }
+@keyframes confete { 0% { opacity: 1; transform: none; } 45% { opacity: 1; transform: translate(var(--x), var(--y)) rotate(calc(var(--r) / 2)); } 100% { opacity: 0; transform: translate(calc(var(--x) * 1.15), calc(var(--y) + 330px)) rotate(var(--r)); } }
+.cgrid.draw-l { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 12px; }
+.draw-l button { position: relative; min-width: 0; transition: opacity .15s; }
+.draw-l button.out { opacity: .3; filter: grayscale(1); }
+.draw-l button:hover .cv { border-color: var(--accent-2); }
+@media (prefers-reduced-motion: reduce) { .reel-s.idle { transform: translate3d(calc(-6 * (var(--rw) + 14px) - var(--rw) / 2), 0, 0); } }
+@media (max-width: 720px) { .draw { --rw: 124px; margin: 0 -16px; border-radius: 0; border-left: 0; border-right: 0; padding: 26px 0; } .draw-r h2 { font-size: 1.45rem; } .cgrid.draw-l { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; } }
+@media (max-width: 720px) { .draw-r { min-height: 210px; } .draw-c > p { display: none; } }
