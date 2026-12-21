@@ -3,10 +3,10 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261222b";
-import { createStore } from "./store.js?v=20261222b";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222b";
-import * as Taste from "./taste.js?v=20261222b";
+import { CONFIG } from "./config.js?v=20261222c";
+import { createStore } from "./store.js?v=20261222c";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222c";
+import * as Taste from "./taste.js?v=20261222c";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -72,7 +72,7 @@ const ui = {
   q: "", genre: "", platform: "", sort: "nota", libLimit: 48, feedTab: "", feedLimit: 20, openThreads: new Set(), reactPick: null,
   rankTab: "jogos", rankCat: "rating", rankSel: null, rankMetric: "media", profTab: "geral", gameTab: "geral", listTab: "desejados",
   year: String(new Date().getFullYear()), range: "12", cmpA: null, cmpB: null, addAs: "", draft: null, descOpen: false, libAll: false,
-  drawPeople: null, fitWho: "", coop: false, tasteErr: false, drawMode: "", drawOut: new Set(), drawWon: null, drawIdle: null, spinning: false, drawMute: (() => { try { return !!localStorage.getItem("miudinhos-roleta-mudo"); } catch { return false; } })(),
+  drawPeople: null, coop: false, drawMode: "", drawOut: new Set(), drawWon: null, drawIdle: null, spinning: false, drawMute: (() => { try { return !!localStorage.getItem("miudinhos-roleta-mudo"); } catch { return false; } })(),
 };
 const $top = document.getElementById("top");
 const $main = document.getElementById("main");
@@ -769,7 +769,7 @@ function renderJoin(suggestedName) {
 
 /* ============================ menu e topo ============================ */
 const NAV_EU = [["me", "Meu perfil", "user"], ["", "Meu painel", "home"], ["meus", "Meus jogos", "pad"], ["eu/stats", "Minhas estatísticas", "chart"], ["metas", "Minhas metas", "target"], ["eu/retro", "Minha retrospectiva", "spark"]];
-const NAV_GRUPO = [["grupo", "Painel do grupo", "users"], ["feed", "Feed", "feed"], ["jogos", "Jogos do grupo", "grid"], ["rankings", "Rankings", "trophy"], ["stats", "Estatísticas do grupo", "chart"], ["combina", "Combina com a gente", "heart"], ["desejos", "Quero comprar", "cart"], ["listas", "Listas", "list"], ["metas/grupo", "Metas do grupo", "target"], ["desafios", "Conquistas e coroas", "spark"], ["retro", "Retrospectiva do grupo", "spark"]];
+const NAV_GRUPO = [["grupo", "Painel do grupo", "users"], ["feed", "Feed", "feed"], ["jogos", "Jogos do grupo", "grid"], ["rankings", "Rankings", "trophy"], ["stats", "Estatísticas do grupo", "chart"], ["desejos", "Quero comprar", "cart"], ["listas", "Listas", "list"], ["metas/grupo", "Metas do grupo", "target"], ["desafios", "Conquistas e coroas", "spark"], ["retro", "Retrospectiva do grupo", "spark"]];
 const MOBILE_NAV = [["", "Eu", "home"], ["grupo", "Grupo", "users"], ["feed", "Feed", "feed"], ["amigos", "Amigos", "user"], ["mais", "Mais", "menu"]];
 const navLink = ([h, l, i], cls) => `<a href="#/${h}" data-nav="${h}" class="nav-a ${cls}">${icon(i)}<span>${l}</span></a>`;
 
@@ -822,7 +822,7 @@ function render() {
   else if (ui.notifSeen == null) { ui.notifSeen = seenAt(); try { localStorage.setItem(seenKey(), new Date().toISOString()); } catch {} setTimeout(updateBell, 0); }
   const V = {
     "": viewMyDash, me: () => viewMember(S.me.id), eu: (s) => (s === "stats" ? viewMyStats() : s === "retro" ? viewMyRetro() : viewMyDash()), meus: (st) => viewMyGames(st ?? ""),
-    grupo: viewGroupDash, feed: viewFeed, jogos: viewGroupGames, rankings: viewRankings, stats: viewGroupStats, desejos: viewWishlist, combina: viewFit, desafios: viewChallenges, listas: viewLists, metas: (t) => viewGoals(t), retro: viewGroupRetro, sorteio: viewDraw,
+    grupo: viewGroupDash, feed: viewFeed, jogos: viewGroupGames, rankings: viewRankings, stats: viewGroupStats, desejos: viewWishlist, desafios: viewChallenges, listas: viewLists, metas: (t) => viewGoals(t), retro: viewGroupRetro, sorteio: viewDraw,
     notificacoes: viewNotifs, amigos: viewFriends, membro: viewMember, comparar: viewCompare, jogo: viewGame, perfil: viewEditProfile, mais: viewMore,
     // endereços antigos
     biblioteca: () => viewGroupGames(), backlog: viewWishlist, membros: viewFriends,
@@ -1538,7 +1538,7 @@ function openPickList(gid) {
         <button class="btn" data-action="new-list" data-game="${gid}">${icon("plus")} Criar uma lista nova com este jogo</button></div></div>`;
 }
 
-/* ============================ COMBINA COM A GENTE ============================ */
+/* ============================ QUANTO UM JOGO COMBINA ============================ */
 // características dos jogos ficam guardadas no navegador; o cálculo é todo feito aqui, sem servidor
 const FIT_MIN = 3; // jogos que a pessoa precisa ter para o gosto dela contar
 let TD = { r: {}, n: {}, c: {}, x: {} }; try { TD = { ...TD, ...JSON.parse(localStorage.getItem("miudinhos-gosto") || "{}") }; } catch {}
@@ -1611,10 +1611,10 @@ function needTaste(uids, { catalog = false, extra = [] } = {}) {
       TD.c[poolKey(uids)] = { at: Date.now(), sig, ids: list.map((r) => r.id) }; saveTaste(); redrawTaste();
     }
     if (extra.length && await loadTraits(extra)) redrawTaste();
-  }).catch((e) => { console.warn("Combina:", e.message); ui.tasteErr = true; redrawTaste(); });
+  }).catch((e) => { console.warn("Combina:", e.message); redrawTaste(); });
   tasteBusy.set(key, job);
 }
-const redrawTaste = () => { if (!userBusy() && /^#\/(combina|sorteio|desejos|jogo\/|jogos)/.test(location.hash)) { const y = scrollY; render(); scrollTo(0, y); } };
+const redrawTaste = () => { if (!userBusy() && /^#\/(sorteio|desejos|jogo\/|jogos)/.test(location.hash)) { const y = scrollY; render(); scrollTo(0, y); } };
 const nopeKey = () => `miudinhos-nao-quero-${S.me.id}`;
 const nopes = () => { try { return new Set(JSON.parse(localStorage.getItem(nopeKey()) || "[]")); } catch { return new Set(); } };
 const onPlat = (r, uids) => { const want = new Set(["pc"]); uids.forEach((u) => (member(u).platforms || "").split(",").forEach((p) => { const k = p.toLowerCase(); if (/playstation/.test(k)) want.add("playstation"); if (/xbox/.test(k)) want.add("xbox"); if (/nintendo|switch/.test(k)) want.add("nintendo"); if (/celular/.test(k)) want.add("android").add("ios"); })); return !r.p?.length || r.p.some((p) => want.has(p)); };
@@ -1635,30 +1635,6 @@ function hiddenGems(uids, n = 12) {
 }
 const recGame = (x) => { const r = TD.r[x.rec] || {}, id = TD.x[x.rec]; return x.g || { title: r.n || x.name, cover_url: id ? steamImg(id) : "", background_url: (r.img || "").replace(/(media\.rawg\.io\/media\/)(?!resize|crop)/, "$1resize/640/-/") }; };
 const itemCover = (x) => cover(x.rec ? recGame(x) : x.g || { title: x.name, cover_url: x.appid ? steamImg(x.appid) : "" }, "", { link: false });
-function recCard(x, uids) {
-  const f = fit(x, uids); if (!f) return "";
-  const seen = x.g ? ratedOf(x.g.id).filter((e) => !uids.includes(e.user_id)).sort((a, b) => b.rating - a.rating)[0] : null;
-  const own = !x.rec && x.appid ? S.members.filter((m) => uids.includes(m.id) && libGame(m.id, x.appid)) : [];
-  const sub = seen ? `${esc(member(seen.user_id).name)} deu ${fmt(+seen.rating)}` : f.like ? `Parecido com ${esc(f.like)}` : esc(f.why.slice(0, 2).join(" · "));
-  return `<button class="rec" data-action="fit-open" data-k="${itemKey(x)}">${itemCover(x)}${fitPill(f)}<b class="cc-t">${esc(x.g?.title || x.name)}</b><span class="cc-s">${own.length && uids.length > 1 ? `${own.map((m) => avatar(m, "xs")).join("")} ` : ""}${sub}</span></button>`;
-}
-function viewFit() {
-  const one = S.members.some((m) => m.id === ui.fitWho) ? ui.fitWho : "", uids = one ? [one] : S.members.map((m) => m.id), ok = uids.filter(hasTaste);
-  const me = one === S.me.id, you = one && !me ? esc(member(one).name) : "", missing = S.members.filter((m) => !hasTaste(m.id));
-  const gems = hiddenGems(uids), inGems = new Set(gems.map((x) => Taste.baseKey(x.g?.title || x.name))), recs = recsFor(uids, 24).filter((x) => !inGems.has(Taste.baseKey(x.name))).slice(0, 18), loading = hasRawg() && ok.length && !TD.c[poolKey(uids)] && !ui.tasteErr;
-  setTimeout(() => { needTaste(uids, { catalog: true, extra: uids.flatMap((u) => libOf(u).filter((l) => (l.playtime || 0) < 120).sort((a, b) => b.playtime - a.playtime).slice(0, 60).map((l) => ({ g: steamGame(l.appid), appid: l.appid, name: l.name }))) }); loadRecCovers(recs); }, 0);
-  const pref = {}; ok.forEach((u) => Object.entries(tasteOf(u).pref).forEach(([k, v]) => (pref[k] = (pref[k] || 0) + (v * Taste.TRAITS[k][1]) / ok.length)));
-  const likes = Object.entries(pref).filter(([k, v]) => v > .12 && k !== "atmospheric").sort((a, b) => b[1] - a[1]).slice(0, 10), top = likes[0]?.[1] || 1;
-  const chips = `<div class="whof fitw"><span class="label">Para quem</span><div class="chips"><button class="chip ${one ? "" : "on"}" data-action="pick" data-k="fitWho" data-id="" title="Todos" aria-label="Todos">${icon("users")}<span class="w-n">Todos</span></button>${S.members.map((m) => `<button class="chip ${one === m.id ? "on" : ""}" data-action="pick" data-k="fitWho" data-id="${m.id}" title="${esc(m.name)}" aria-label="${esc(m.name)}">${avatar(m, "xs")}<span class="w-n">${esc(m.id === S.me.id ? "Eu" : m.name)}</span></button>`).join("")}</div>
-    <button class="chip coop ${ui.coop ? "on" : ""}" data-action="fit-coop">👥 Só para jogar junto</button></div>`;
-  const sec = (ico, t, sub, inner) => `<section class="psec"><header class="psec-h"><h2>${icon(ico)} ${t}</h2></header>${sub ? `<p class="muted small">${sub}</p>` : ""}${inner}</section>`;
-  return `${pageHead("grupo", me ? "Combina comigo" : you ? `Combina com ${you}` : "Combina com a gente", "Jogos com grande chance de agradar, pelo que já foi jogado, zerado e avaliado.")}${chips}
-    ${!ok.length ? empty(one ? `${me ? "Você precisa" : you + " precisa"} ter pelo menos ${FIT_MIN} jogos avaliados ou bem jogados para o site entender o gosto.` : `Avaliem pelo menos ${FIT_MIN} jogos para o site entender o gosto de vocês.`, me || !one ? `<a class="btn primary" href="#/meus">${icon("star")} Avaliar jogos</a>` : "") : `
-    ${likes.length ? card(me ? "Do que eu gosto" : you ? `Do que ${you} gosta` : "Do que a gente gosta", `<div class="likes">${likes.map(([k, v]) => `<span class="like" style="--v:${Math.round((v / top) * 100)}%">${Taste.TRAITS[k][0]}</span>`).join("")}</div>${!one && missing.length ? `<p class="muted small">Ainda sem gosto definido: ${missing.map((m) => esc(m.name)).join(", ")}. Cada um precisa de ${FIT_MIN} jogos avaliados ou bem jogados.</p>` : ""}`, { ico: "heart" }) : ""}
-    ${gems.length ? sec("steam", me ? "Você já tem e quase não jogou" : you ? `${you} já tem e quase não jogou` : "Alguém já tem e quase não jogou", "Da biblioteca da Steam, com menos de 2 horas.", `<div class="cgrid six">${gems.slice(0, 6).map((x) => recCard(x, uids)).join("")}</div>`) : ""}
-    ${sec("spark", "Para conhecer", "", recs.length ? `<div class="cgrid six">${recs.map((x) => recCard(x, uids)).join("")}</div>` : loading ? `<div class="cgrid six">${Array.from({ length: 6 }, () => `<span class="rec sk"><span class="cv"></span></span>`).join("")}</div>` : empty(ui.coop ? "Nada para jogar junto por aqui ainda. Tire o filtro para ver mais." : "Não consegui buscar sugestões agora. Tente de novo mais tarde."))}
-    ${help("Como o site calcula?", "Cada jogo tem características, como mundo aberto, difícil ou cooperativo. O site vê quais aparecem nos jogos com nota alta, zerados, platinados ou com muitas horas, e quais aparecem nos abandonados e nas notas baixas. Para o grupo, vale a média, puxada para baixo por quem combina menos. É um palpite: quanto mais jogos avaliados, melhor fica.")}`}`;
-}
 // capa em pé da Steam para as sugestões na tela (uma vez por jogo)
 async function loadRecCovers(list) {
   const q = list.filter((x) => x.rec && !x.g && !(x.rec in TD.x)).map((x) => x.rec); if (!q.length || ui.coverBusy) return;
