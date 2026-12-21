@@ -3,9 +3,10 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261222a";
-import { createStore } from "./store.js?v=20261222a";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222a";
+import { CONFIG } from "./config.js?v=20261222b";
+import { createStore } from "./store.js?v=20261222b";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222b";
+import * as Taste from "./taste.js?v=20261222b";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -71,7 +72,7 @@ const ui = {
   q: "", genre: "", platform: "", sort: "nota", libLimit: 48, feedTab: "", feedLimit: 20, openThreads: new Set(), reactPick: null,
   rankTab: "jogos", rankCat: "rating", rankSel: null, rankMetric: "media", profTab: "geral", gameTab: "geral", listTab: "desejados",
   year: String(new Date().getFullYear()), range: "12", cmpA: null, cmpB: null, addAs: "", draft: null, descOpen: false, libAll: false,
-  drawPeople: null, drawMode: "", drawOut: new Set(), drawWon: null, drawIdle: null, spinning: false, drawMute: (() => { try { return !!localStorage.getItem("miudinhos-roleta-mudo"); } catch { return false; } })(),
+  drawPeople: null, fitWho: "", coop: false, tasteErr: false, drawMode: "", drawOut: new Set(), drawWon: null, drawIdle: null, spinning: false, drawMute: (() => { try { return !!localStorage.getItem("miudinhos-roleta-mudo"); } catch { return false; } })(),
 };
 const $top = document.getElementById("top");
 const $main = document.getElementById("main");
@@ -640,6 +641,7 @@ async function start() {
   await refresh();
   maybeOnboarding();
   queueWishPrices(); loadPendingPrices();
+  setTimeout(() => needTaste(S.members.map((m) => m.id)), 2500);
   loadSocial(); setInterval(() => { if (document.visibilityState === "visible") loadSocial(); }, 180e3);
   autoSteamSync().then(() => syncAchievements()).catch((e) => console.warn("Conquistas:", e.message)).finally(() => syncEvents());
 }
@@ -767,7 +769,7 @@ function renderJoin(suggestedName) {
 
 /* ============================ menu e topo ============================ */
 const NAV_EU = [["me", "Meu perfil", "user"], ["", "Meu painel", "home"], ["meus", "Meus jogos", "pad"], ["eu/stats", "Minhas estatísticas", "chart"], ["metas", "Minhas metas", "target"], ["eu/retro", "Minha retrospectiva", "spark"]];
-const NAV_GRUPO = [["grupo", "Painel do grupo", "users"], ["feed", "Feed", "feed"], ["jogos", "Jogos do grupo", "grid"], ["rankings", "Rankings", "trophy"], ["stats", "Estatísticas do grupo", "chart"], ["desejos", "Quero comprar", "cart"], ["listas", "Listas", "list"], ["metas/grupo", "Metas do grupo", "target"], ["desafios", "Conquistas e coroas", "spark"], ["retro", "Retrospectiva do grupo", "spark"]];
+const NAV_GRUPO = [["grupo", "Painel do grupo", "users"], ["feed", "Feed", "feed"], ["jogos", "Jogos do grupo", "grid"], ["rankings", "Rankings", "trophy"], ["stats", "Estatísticas do grupo", "chart"], ["combina", "Combina com a gente", "heart"], ["desejos", "Quero comprar", "cart"], ["listas", "Listas", "list"], ["metas/grupo", "Metas do grupo", "target"], ["desafios", "Conquistas e coroas", "spark"], ["retro", "Retrospectiva do grupo", "spark"]];
 const MOBILE_NAV = [["", "Eu", "home"], ["grupo", "Grupo", "users"], ["feed", "Feed", "feed"], ["amigos", "Amigos", "user"], ["mais", "Mais", "menu"]];
 const navLink = ([h, l, i], cls) => `<a href="#/${h}" data-nav="${h}" class="nav-a ${cls}">${icon(i)}<span>${l}</span></a>`;
 
@@ -820,7 +822,7 @@ function render() {
   else if (ui.notifSeen == null) { ui.notifSeen = seenAt(); try { localStorage.setItem(seenKey(), new Date().toISOString()); } catch {} setTimeout(updateBell, 0); }
   const V = {
     "": viewMyDash, me: () => viewMember(S.me.id), eu: (s) => (s === "stats" ? viewMyStats() : s === "retro" ? viewMyRetro() : viewMyDash()), meus: (st) => viewMyGames(st ?? ""),
-    grupo: viewGroupDash, feed: viewFeed, jogos: viewGroupGames, rankings: viewRankings, stats: viewGroupStats, desejos: viewWishlist, desafios: viewChallenges, listas: viewLists, metas: (t) => viewGoals(t), retro: viewGroupRetro, sorteio: viewDraw,
+    grupo: viewGroupDash, feed: viewFeed, jogos: viewGroupGames, rankings: viewRankings, stats: viewGroupStats, desejos: viewWishlist, combina: viewFit, desafios: viewChallenges, listas: viewLists, metas: (t) => viewGoals(t), retro: viewGroupRetro, sorteio: viewDraw,
     notificacoes: viewNotifs, amigos: viewFriends, membro: viewMember, comparar: viewCompare, jogo: viewGame, perfil: viewEditProfile, mais: viewMore,
     // endereços antigos
     biblioteca: () => viewGroupGames(), backlog: viewWishlist, membros: viewFriends,
@@ -1116,14 +1118,14 @@ function viewGroupGames() {
   const q = ui.q.trim().toLowerCase();
   const gg = groupGames();
   let list = gg.filter((g) => (!q || g.title.toLowerCase().includes(q)) && (!ui.genre || genresOf(g).includes(ui.genre)));
-  const sorters = { nota: (a, b) => rankScore(b.id) - rankScore(a.id), votos: (a, b) => ratedOf(b.id).length - ratedOf(a.id).length || gameAvg(b.id) - gameAvg(a.id), recente: (a, b) => String(ratedOf(b.id).map((e) => e.updated_at).sort().at(-1)).localeCompare(String(ratedOf(a.id).map((e) => e.updated_at).sort().at(-1))), nome: (a, b) => a.title.localeCompare(b.title, "pt-BR"), treta: (a, b) => spread(b.id) - spread(a.id) };
+  const sorters = { nota: (a, b) => rankScore(b.id) - rankScore(a.id), votos: (a, b) => ratedOf(b.id).length - ratedOf(a.id).length || gameAvg(b.id) - gameAvg(a.id), recente: (a, b) => String(ratedOf(b.id).map((e) => e.updated_at).sort().at(-1)).localeCompare(String(ratedOf(a.id).map((e) => e.updated_at).sort().at(-1))), nome: (a, b) => a.title.localeCompare(b.title, "pt-BR"), treta: (a, b) => spread(b.id) - spread(a.id), combina: (a, b) => (fit({ g: b }, [S.me.id])?.pct || 0) - (fit({ g: a }, [S.me.id])?.pct || 0) };
   list.sort(sorters[ui.sort] || sorters.nota);
   const genres = [...new Set(gg.flatMap(genresOf))].sort();
   return `${pageHead("grupo", lbl("Jogos do grupo", "Meus jogos avaliados", (n) => `Jogos avaliados por ${n}`), whoSub(`${gg.length} jogos avaliados por alguém do grupo`), `<button class="btn primary" data-action="open-add">${icon("plus")} Adicionar jogo</button>`)}${whoFilter()}
     <div class="toolbar"><div class="search sm"><span class="search-i">${icon("search")}</span><input id="q" type="search" placeholder="${lbl("Buscar nos jogos do grupo…", "Buscar nos meus jogos avaliados…", (n) => `Buscar nos jogos de ${n}…`)}" value="${esc(ui.q)}" data-input="q"></div>
       <select data-change="genre" aria-label="Gênero"><option value="">Todos os gêneros</option>${genres.map((g) => `<option ${ui.genre === g ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>
-      <select data-change="sort" aria-label="Ordenar">${[["nota", "Ranking do grupo"], ["votos", "Mais avaliados"], ["recente", "Avaliados recentemente"], ["treta", "Mais polêmicos"], ["nome", "Nome (A–Z)"]].map(([k, l]) => `<option value="${k}" ${ui.sort === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-    ${list.length ? `<div class="cgrid">${list.slice(0, ui.libLimit).map((g) => { const me = myEntry(g.id); return `<article class="ccard">${cover(g, "", { inner: `<span class="cv-score">★ ${fmt(gameAvg(g.id))}</span>` })}<a href="#/jogo/${g.id}" class="cc-t">${esc(g.title)}</a><span class="cc-s cc-avs">${ratedOf(g.id).slice(0, 5).map((e) => avatar(member(e.user_id), "xs")).join("")}${me && isRated(me) ? `<em>você: ${fmt(+me.rating)}</em>` : ""}</span></article>`; }).join("")}</div>
+      <select data-change="sort" aria-label="Ordenar">${[["nota", "Ranking do grupo"], ["votos", "Mais avaliados"], ["recente", "Avaliados recentemente"], ["treta", "Mais polêmicos"], ["combina", "Combina comigo"], ["nome", "Nome (A–Z)"]].map(([k, l]) => `<option value="${k}" ${ui.sort === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    ${list.length ? `<div class="cgrid">${list.slice(0, ui.libLimit).map((g) => { const me = myEntry(g.id); return `<article class="ccard">${cover(g, "", { inner: `<span class="cv-score">★ ${fmt(gameAvg(g.id))}</span>` })}<a href="#/jogo/${g.id}" class="cc-t">${esc(g.title)}</a><span class="cc-s cc-avs">${ratedOf(g.id).slice(0, 5).map((e) => avatar(member(e.user_id), "xs")).join("")}${me && isRated(me) ? `<em>você: ${fmt(+me.rating)}</em>` : (() => { const f = fit({ g }, [S.me.id]); return f ? `<em title="Combina com você">✦ ${f.pct}%</em>` : ""; })()}</span></article>`; }).join("")}</div>
       ${list.length > ui.libLimit ? `<div class="more"><button class="btn" data-action="lib-more">Mostrar mais (${list.length - ui.libLimit})</button></div>` : ""}`
       : gg.length ? empty("Nenhum jogo com esses filtros.") : empty("Nenhum jogo avaliado ainda. Avalie um jogo e ele aparece aqui para todo mundo.", `<a class="btn primary" href="#/meus">${icon("star")} Avaliar meus jogos</a>`)}`;
 }
@@ -1185,18 +1187,21 @@ function viewGroupStats() {
 
 /* ---------- quero comprar ---------- */
 const wants = (e) => e.status === "quero" || e.status === "comprar";
-const LIST_TABS = [["desejados", "Mais desejados"], ["minha", "Minha lista"], ["promo", "Em promoção"]];
+const LIST_TABS = [["desejados", "Mais desejados"], ["combina", "Combina mais"], ["minha", "Minha lista"], ["promo", "Em promoção"]];
 function viewWishlist() {
   const tab = ui.listTab, N = S.members.length;
   let items = S.games.map((g) => ({ g, es: entriesOf(g.id).filter(wants) })).filter((x) => x.es.length)
     .filter((x) => tab !== "minha" || x.es.some((e) => e.user_id === S.me.id))
     .sort((a, b) => b.es.length - a.es.length || a.g.title.localeCompare(b.g.title));
   if (tab === "promo") { items.forEach((x) => priceTag(steamId(x.g))); items = items.filter((x) => priceCache[steamId(x.g)]?.p?.discount > 0); }
+  const all = S.members.map((m) => m.id), fitOf = (g) => fit({ g }, all);
+  if (tab === "combina") items = items.filter((x) => fitOf(x.g)).sort((a, b) => fitOf(b.g).pct - fitOf(a.g).pct);
+  setTimeout(() => needTaste(all), 0);
   const hype = {}; items.forEach(({ g, es }) => genresOf(g).forEach((k) => { hype[k] = (hype[k] || 0) + es.length; }));
   const row = ({ g, es }) => {
     const mine = es.find((e) => e.user_id === S.me.id);
     return `<article class="wrow">${cover(g, "c-sm")}
-      <div class="wrow-m"><a href="#/jogo/${g.id}" class="wrow-t">${esc(g.title)}</a><span class="muted small">${esc([year(g), genresOf(g)[0]].filter(Boolean).join(" · "))}</span>
+      <div class="wrow-m"><a href="#/jogo/${g.id}" class="wrow-t">${esc(g.title)}</a>${fitPill(fitOf(g), S.members.length > 1 ? " combina com a gente" : " combina com você")}<span class="muted small">${esc([year(g), genresOf(g)[0]].filter(Boolean).join(" · "))}</span>
         <div class="meter"><i style="width:${(es.length / N) * 100}%"></i></div><span class="small">${es.length} de ${N} ${es.length === 1 ? "quer" : "querem"}${es.length === N && N > 1 ? " · <b class='gold-t'>todo mundo!</b>" : ""}</span>
         <span class="av-row">${es.map((e) => avatar(member(e.user_id), "xs")).join("")}</span></div>
       <div class="wrow-a">${priceTag(steamId(g))}${mine ? `<button class="btn sm" data-action="want" data-id="${g.id}" data-s="">${icon("check")} Na minha lista</button>` : `<button class="btn sm primary" data-action="want" data-id="${g.id}" data-s="comprar">${icon("plus")} Quero também</button>`}</div></article>`;
@@ -1204,7 +1209,7 @@ function viewWishlist() {
   return `${pageHead("grupo", "Quero comprar", "A lista de desejos do grupo.", `<a class="btn" href="#/sorteio">${icon("dice")} Sortear o que jogar</a>`)}
     <div class="tabs">${LIST_TABS.map(([k, l]) => `<button class="tab ${tab === k ? "on" : ""}" data-action="list-tab" data-k="${k}">${l}</button>`).join("")}</div>
     <div class="split">
-      <div class="split-main"><div class="wlist">${items.map(row).join("") || empty(tab === "promo" ? (store.mode === "supabase" ? "Nenhum jogo da lista em promoção na Steam agora." : "Os preços da Steam aparecem no site online.") : "A lista está vazia. Marque jogos como “Quero comprar” ou “Quero jogar”.")}</div></div>
+      <div class="split-main"><div class="wlist">${items.map(row).join("") || empty(tab === "promo" ? (store.mode === "supabase" ? "Nenhum jogo da lista em promoção na Steam agora." : "Os preços da Steam aparecem no site online.") : tab === "combina" && S.members.some((m) => entriesBy(m.id).some(wants)) ? `O site ainda não conhece o gosto de vocês. Cada um precisa de ${FIT_MIN} jogos avaliados ou bem jogados.` : "A lista está vazia. Marque jogos como “Quero comprar” ou “Quero jogar”.")}</div></div>
       <aside class="split-side">${card("Gêneros mais desejados", hbars(Object.entries(hype).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v], i) => ({ label: esc(k), v, c: CHART[i] }))), { ico: "spark", cls: "compact" })}</aside>
     </div>`;
 }
@@ -1533,13 +1538,168 @@ function openPickList(gid) {
         <button class="btn" data-action="new-list" data-game="${gid}">${icon("plus")} Criar uma lista nova com este jogo</button></div></div>`;
 }
 
+/* ============================ COMBINA COM A GENTE ============================ */
+// características dos jogos ficam guardadas no navegador; o cálculo é todo feito aqui, sem servidor
+const FIT_MIN = 3; // jogos que a pessoa precisa ter para o gosto dela contar
+let TD = { r: {}, n: {}, c: {}, x: {} }; try { TD = { ...TD, ...JSON.parse(localStorage.getItem("miudinhos-gosto") || "{}") }; } catch {}
+let tasteVer = 0, fitMemo = { S: null, v: -1, p: new Map(), f: new Map() }, nameBudget = 90;
+const tasteBusy = new Map(); let tasteChain = Promise.resolve();
+function saveTaste() {
+  tasteVer++;
+  const ids = Object.keys(TD.r); if (ids.length > 1500) ids.slice(0, ids.length - 1500).forEach((k) => delete TD.r[k]);
+  try { localStorage.setItem("miudinhos-gosto", JSON.stringify(TD)); } catch { TD.c = {}; try { localStorage.setItem("miudinhos-gosto", JSON.stringify(TD)); } catch {} }
+}
+const PT_GENRE = Object.fromEntries(Object.entries(Taste.TRAITS).filter(([k]) => k.startsWith("g:")).map(([k, [l]]) => [l, k]));
+// item: { g } jogo do site, { appid, name } só da Steam, { rec } do catálogo
+function recOf(x) {
+  if (x.rec) return TD.r[x.rec];
+  const r = x.g?.rawg_id ? TD.r[x.g.rawg_id] : TD.r[TD.n[Taste.nameKey(x.g?.title || x.name || "")]];
+  if (r) return r;
+  const t = x.g ? genresOf(x.g).map((k) => PT_GENRE[k]).filter(Boolean) : [];
+  return t.length ? { t, mc: x.g.metacritic || 0, s: 0, weak: true } : null;
+}
+function memo() { if (fitMemo.S !== S || fitMemo.v !== tasteVer) fitMemo = { S, v: tasteVer, p: new Map(), f: new Map() }; return fitMemo; }
+// jogos que contam no gosto: os de Meus jogos e os mais jogados da Steam que ainda não estão lá
+function tasteItems(uid) {
+  const es = entriesBy(uid).filter(isPlayed).map((e) => ({ e, g: gameById(e.game_id) })).filter((x) => x.g), have = new Set(es.map((x) => steamId(x.g)).filter(Boolean));
+  const lib = libOf(uid).filter((l) => l.playtime >= 600 && !have.has(l.appid)).sort((a, b) => b.playtime - a.playtime).slice(0, 20).map((l) => ({ e: { hours: l.playtime / 60 }, appid: l.appid, name: l.name }));
+  return [...es, ...lib];
+}
+function tasteOf(uid) {
+  const m = memo(); if (m.p.has(uid)) return m.p.get(uid);
+  const p = Taste.profile(tasteItems(uid).map((x) => ({ e: x.e, n: x.g?.title || cleanName(x.name), t: recOf(x)?.t || [] })));
+  m.p.set(uid, p); return p;
+}
+const hasTaste = (uid) => tasteOf(uid).n >= FIT_MIN;
+const playedBy = (uid, x) => (x.g ? S.entries.some((e) => e.user_id === uid && e.game_id === x.g.id && isPlayed(e)) : false);
+const itemKey = (x) => (x.rec ? "r" + x.rec : x.g ? "g" + x.g.id : "a" + x.appid);
+// quanto combina com essas pessoas (só quem ainda não jogou e já tem gosto conhecido)
+function fit(x, uids) {
+  const m = memo(), key = itemKey(x) + "|" + uids.join(); if (m.f.has(key)) return m.f.get(key);
+  const r = recOf(x); let out = null;
+  if (r?.t.length) {
+    const per = uids.filter((u) => hasTaste(u) && !playedBy(u, x)).map((u) => ({ u, m: Taste.match(tasteOf(u), r.t, Taste.qualityOf(r)) })).filter((y) => y.m);
+    if (per.length) { const why = {}; per.forEach((y) => y.m.why.forEach((w, i) => (why[w] = (why[w] || 0) + 3 - i))); out = { pct: Taste.together(per.map((y) => y.m.pct)), per, why: Object.entries(why).sort((a, b) => b[1] - a[1]).map(([w]) => w).slice(0, 3), like: per.map((y) => y.m.like).find(Boolean) || "", weak: !!r.weak }; }
+  }
+  m.f.set(key, out); return out;
+}
+const isTogether = (x) => { const r = recOf(x); return !!r && !r.weak && (r.t.includes("co-op") || r.t.includes("multiplayer") || r.t.includes("pvp")); };
+const fitPill = (f, txt = "") => (f ? `<span class="fit ${f.pct >= 80 ? "hi" : f.pct >= 60 ? "ok" : "lo"}" title="${esc(f.why.length ? "Combina por: " + f.why.join(", ") : "Pouco do que vocês costumam curtir")}">✦ ${f.pct}%${txt}</span>` : "");
+// busca no catálogo as características que faltam (em lote pelo código, uma a uma pelo nome)
+async function loadTraits(items) {
+  if (!hasRawg()) return false;
+  const ids = [...new Set(items.map((x) => x.g?.rawg_id).filter((id) => id && !TD.r[id]))];
+  const names = uniqBy(items.filter((x) => !x.rec && !x.g?.rawg_id).map((x) => cleanName(x.g?.title || x.name || "")), Taste.nameKey).filter((n) => n && !(Taste.nameKey(n) in TD.n)).slice(0, Math.max(0, nameBudget));
+  if (!ids.length && !names.length) return false;
+  nameBudget -= names.length;
+  if (ids.length) { (await Taste.byIds(ids)).forEach((r) => (TD.r[r.id] = r)); ids.forEach((id) => (TD.r[id] ||= { id, n: "", t: [], r: "", mc: 0, s: 0, img: "", p: [] })); }
+  const q = names.slice(); await Promise.all([1, 2, 3, 4].map(async () => { while (q.length) { const n = q.shift(); try { const r = await Taste.byName(n); TD.n[Taste.nameKey(n)] = r?.id || 0; if (r) TD.r[r.id] = r; } catch { /* tenta de novo na próxima visita */ } } }));
+  saveTaste(); return true;
+}
+const poolKey = (uids) => uids.slice().sort().join();
+// prepara tudo para essas pessoas: gosto de cada uma, jogos parados da Steam e sugestões do catálogo (guardadas por 3 dias)
+function needTaste(uids, { catalog = false, extra = [] } = {}) {
+  const key = poolKey(uids) + "|" + catalog + "|" + extra.length; if (tasteBusy.has(key) || !uids.length || !hasRawg()) return;
+  // um de cada vez: o segundo pedido aproveita o que o primeiro já buscou
+  const job = tasteChain = tasteChain.then(async () => {
+    if (await loadTraits([...uids.flatMap(tasteItems), ...S.games.map((g) => ({ g }))])) redrawTaste();
+    const c = TD.c[poolKey(uids)], sig = uids.map((u) => tasteOf(u).n).join();
+    if (catalog && uids.some(hasTaste) && !(c && c.sig === sig && Date.now() - c.at < 3 * 864e5)) {
+      const pref = {}; uids.filter(hasTaste).forEach((u) => Object.entries(tasteOf(u).pref).forEach(([k, v]) => (pref[k] = (pref[k] || 0) + v)));
+      const list = await Taste.candidates(pref); list.forEach((r) => (TD.r[r.id] ||= r));
+      const k = Object.keys(TD.c); if (k.length > 12) delete TD.c[k[0]];
+      TD.c[poolKey(uids)] = { at: Date.now(), sig, ids: list.map((r) => r.id) }; saveTaste(); redrawTaste();
+    }
+    if (extra.length && await loadTraits(extra)) redrawTaste();
+  }).catch((e) => { console.warn("Combina:", e.message); ui.tasteErr = true; redrawTaste(); });
+  tasteBusy.set(key, job);
+}
+const redrawTaste = () => { if (!userBusy() && /^#\/(combina|sorteio|desejos|jogo\/|jogos)/.test(location.hash)) { const y = scrollY; render(); scrollTo(0, y); } };
+const nopeKey = () => `miudinhos-nao-quero-${S.me.id}`;
+const nopes = () => { try { return new Set(JSON.parse(localStorage.getItem(nopeKey()) || "[]")); } catch { return new Set(); } };
+const onPlat = (r, uids) => { const want = new Set(["pc"]); uids.forEach((u) => (member(u).platforms || "").split(",").forEach((p) => { const k = p.toLowerCase(); if (/playstation/.test(k)) want.add("playstation"); if (/xbox/.test(k)) want.add("xbox"); if (/nintendo|switch/.test(k)) want.add("nintendo"); if (/celular/.test(k)) want.add("android").add("ios"); })); return !r.p?.length || r.p.some((p) => want.has(p)); };
+// sugestões de jogos que ninguém dessas pessoas jogou (inclui os que outro amigo já avaliou)
+function recsFor(uids, n = 18) {
+  const who = uids.filter(hasTaste); if (!who.length) return [];
+  const key = "recs|" + poolKey(uids) + "|" + !!ui.coop + "|" + n, m = memo(); if (m.f.has(key)) return m.f.get(key);
+  const no = nopes(), had = new Set(uids.flatMap((u) => entriesBy(u)).map((e) => gameById(e.game_id)).filter(Boolean).flatMap((g) => [g.rawg_id, Taste.baseKey(g.title)]));
+  uids.forEach((u) => libOf(u).forEach((l) => (uids.length === 1 || l.playtime >= 120) && had.add(Taste.baseKey(l.name))));
+  const pool = [...new Set([...(TD.c[poolKey(uids)]?.ids || []), ...S.games.map((g) => g.rawg_id).filter(Boolean)])].map((id) => TD.r[id]).filter((r) => r?.t.length && r.n);
+  const out = Taste.recommend(pool, who.map(tasteOf), { n, skip: (r) => no.has(r.id) || had.has(r.id) || had.has(Taste.baseKey(r.n)) || !onPlat(r, uids) || (ui.coop && !isTogether({ rec: r.id })) }).map(({ g }) => ({ rec: g.id, name: g.n, g: S.games.find((x) => x.rawg_id === g.id) || null }));
+  m.f.set(key, out); return out;
+}
+// parados na Steam (menos de 2 h) que têm tudo para agradar
+function hiddenGems(uids, n = 12) {
+  const libs = uids.flatMap((u) => libOf(u).filter((l) => (l.playtime || 0) < 120));
+  return uniqBy(libs, (l) => l.appid).map((l) => ({ g: steamGame(l.appid), appid: l.appid, name: cleanName(l.name) })).filter((x) => !ui.coop || isTogether(x)).map((x) => [x, fit(x, uids)]).filter(([, f]) => f && !f.weak && f.pct >= 60).sort((a, b) => b[1].pct - a[1].pct).slice(0, n).map(([x]) => x);
+}
+const recGame = (x) => { const r = TD.r[x.rec] || {}, id = TD.x[x.rec]; return x.g || { title: r.n || x.name, cover_url: id ? steamImg(id) : "", background_url: (r.img || "").replace(/(media\.rawg\.io\/media\/)(?!resize|crop)/, "$1resize/640/-/") }; };
+const itemCover = (x) => cover(x.rec ? recGame(x) : x.g || { title: x.name, cover_url: x.appid ? steamImg(x.appid) : "" }, "", { link: false });
+function recCard(x, uids) {
+  const f = fit(x, uids); if (!f) return "";
+  const seen = x.g ? ratedOf(x.g.id).filter((e) => !uids.includes(e.user_id)).sort((a, b) => b.rating - a.rating)[0] : null;
+  const own = !x.rec && x.appid ? S.members.filter((m) => uids.includes(m.id) && libGame(m.id, x.appid)) : [];
+  const sub = seen ? `${esc(member(seen.user_id).name)} deu ${fmt(+seen.rating)}` : f.like ? `Parecido com ${esc(f.like)}` : esc(f.why.slice(0, 2).join(" · "));
+  return `<button class="rec" data-action="fit-open" data-k="${itemKey(x)}">${itemCover(x)}${fitPill(f)}<b class="cc-t">${esc(x.g?.title || x.name)}</b><span class="cc-s">${own.length && uids.length > 1 ? `${own.map((m) => avatar(m, "xs")).join("")} ` : ""}${sub}</span></button>`;
+}
+function viewFit() {
+  const one = S.members.some((m) => m.id === ui.fitWho) ? ui.fitWho : "", uids = one ? [one] : S.members.map((m) => m.id), ok = uids.filter(hasTaste);
+  const me = one === S.me.id, you = one && !me ? esc(member(one).name) : "", missing = S.members.filter((m) => !hasTaste(m.id));
+  const gems = hiddenGems(uids), inGems = new Set(gems.map((x) => Taste.baseKey(x.g?.title || x.name))), recs = recsFor(uids, 24).filter((x) => !inGems.has(Taste.baseKey(x.name))).slice(0, 18), loading = hasRawg() && ok.length && !TD.c[poolKey(uids)] && !ui.tasteErr;
+  setTimeout(() => { needTaste(uids, { catalog: true, extra: uids.flatMap((u) => libOf(u).filter((l) => (l.playtime || 0) < 120).sort((a, b) => b.playtime - a.playtime).slice(0, 60).map((l) => ({ g: steamGame(l.appid), appid: l.appid, name: l.name }))) }); loadRecCovers(recs); }, 0);
+  const pref = {}; ok.forEach((u) => Object.entries(tasteOf(u).pref).forEach(([k, v]) => (pref[k] = (pref[k] || 0) + (v * Taste.TRAITS[k][1]) / ok.length)));
+  const likes = Object.entries(pref).filter(([k, v]) => v > .12 && k !== "atmospheric").sort((a, b) => b[1] - a[1]).slice(0, 10), top = likes[0]?.[1] || 1;
+  const chips = `<div class="whof fitw"><span class="label">Para quem</span><div class="chips"><button class="chip ${one ? "" : "on"}" data-action="pick" data-k="fitWho" data-id="" title="Todos" aria-label="Todos">${icon("users")}<span class="w-n">Todos</span></button>${S.members.map((m) => `<button class="chip ${one === m.id ? "on" : ""}" data-action="pick" data-k="fitWho" data-id="${m.id}" title="${esc(m.name)}" aria-label="${esc(m.name)}">${avatar(m, "xs")}<span class="w-n">${esc(m.id === S.me.id ? "Eu" : m.name)}</span></button>`).join("")}</div>
+    <button class="chip coop ${ui.coop ? "on" : ""}" data-action="fit-coop">👥 Só para jogar junto</button></div>`;
+  const sec = (ico, t, sub, inner) => `<section class="psec"><header class="psec-h"><h2>${icon(ico)} ${t}</h2></header>${sub ? `<p class="muted small">${sub}</p>` : ""}${inner}</section>`;
+  return `${pageHead("grupo", me ? "Combina comigo" : you ? `Combina com ${you}` : "Combina com a gente", "Jogos com grande chance de agradar, pelo que já foi jogado, zerado e avaliado.")}${chips}
+    ${!ok.length ? empty(one ? `${me ? "Você precisa" : you + " precisa"} ter pelo menos ${FIT_MIN} jogos avaliados ou bem jogados para o site entender o gosto.` : `Avaliem pelo menos ${FIT_MIN} jogos para o site entender o gosto de vocês.`, me || !one ? `<a class="btn primary" href="#/meus">${icon("star")} Avaliar jogos</a>` : "") : `
+    ${likes.length ? card(me ? "Do que eu gosto" : you ? `Do que ${you} gosta` : "Do que a gente gosta", `<div class="likes">${likes.map(([k, v]) => `<span class="like" style="--v:${Math.round((v / top) * 100)}%">${Taste.TRAITS[k][0]}</span>`).join("")}</div>${!one && missing.length ? `<p class="muted small">Ainda sem gosto definido: ${missing.map((m) => esc(m.name)).join(", ")}. Cada um precisa de ${FIT_MIN} jogos avaliados ou bem jogados.</p>` : ""}`, { ico: "heart" }) : ""}
+    ${gems.length ? sec("steam", me ? "Você já tem e quase não jogou" : you ? `${you} já tem e quase não jogou` : "Alguém já tem e quase não jogou", "Da biblioteca da Steam, com menos de 2 horas.", `<div class="cgrid six">${gems.slice(0, 6).map((x) => recCard(x, uids)).join("")}</div>`) : ""}
+    ${sec("spark", "Para conhecer", "", recs.length ? `<div class="cgrid six">${recs.map((x) => recCard(x, uids)).join("")}</div>` : loading ? `<div class="cgrid six">${Array.from({ length: 6 }, () => `<span class="rec sk"><span class="cv"></span></span>`).join("")}</div>` : empty(ui.coop ? "Nada para jogar junto por aqui ainda. Tire o filtro para ver mais." : "Não consegui buscar sugestões agora. Tente de novo mais tarde."))}
+    ${help("Como o site calcula?", "Cada jogo tem características, como mundo aberto, difícil ou cooperativo. O site vê quais aparecem nos jogos com nota alta, zerados, platinados ou com muitas horas, e quais aparecem nos abandonados e nas notas baixas. Para o grupo, vale a média, puxada para baixo por quem combina menos. É um palpite: quanto mais jogos avaliados, melhor fica.")}`}`;
+}
+// capa em pé da Steam para as sugestões na tela (uma vez por jogo)
+async function loadRecCovers(list) {
+  const q = list.filter((x) => x.rec && !x.g && !(x.rec in TD.x)).map((x) => x.rec); if (!q.length || ui.coverBusy) return;
+  ui.coverBusy = true; await Promise.all([1, 2, 3, 4].map(async () => { while (q.length) { const id = q.shift(); try { TD.x[id] = await Taste.steamOf(id); } catch { TD.x[id] = 0; } } }));
+  ui.coverBusy = false; saveTaste(); redrawTaste();
+}
+const itemByKey = (k) => (k[0] === "r" ? { rec: +k.slice(1), name: TD.r[k.slice(1)]?.n, g: S.games.find((g) => g.rawg_id === +k.slice(1)) || null } : k[0] === "g" ? { g: gameById(k.slice(1)), appid: steamId(gameById(k.slice(1))) } : { appid: +k.slice(1), name: cleanName(S.steam_library.find((l) => l.appid === +k.slice(1))?.name || ""), g: null });
+function openFitModal(k) {
+  const x = itemByKey(k), r = recOf(x) || { t: [] }, f = fit(x, S.members.map((m) => m.id)), title = x.g?.title || x.name;
+  const art = r.img ? r.img.replace(/(media\.rawg\.io\/media\/)(?!resize|crop)/, "$1resize/1280/-/") : x.g ? artUrl(x.g) : steamImg(x.appid, "library_hero"), app = x.appid || TD.x[x.rec] || steamId(x.g);
+  const tags = r.t.map((t) => [t, Taste.TRAITS[t]]).filter(([t]) => t !== "atmospheric").sort((a, b) => b[1][1] - a[1][1]).slice(0, 7).map(([, [l]]) => l);
+  $modal.innerHTML = `<div class="modal-bg" data-action="close-modal"></div><div class="modal fitm" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    <div class="fitm-a" style="${bgVar(art)}"><button class="ibtn" data-action="close-modal" aria-label="Fechar">${icon("x")}</button></div>
+    <div class="modal-b"><div class="fitm-h"><div><h2>${esc(title)}</h2><p class="muted small">${[r.r ? r.r.slice(0, 4) : "", r.mc ? `Metacritic ${r.mc}` : ""].filter(Boolean).join(" · ")}</p></div>${f ? `<div class="fitm-p"><b>${f.pct}%</b><small>${f.per.length > 1 ? "combina com a galera" : "combina"}</small></div>` : ""}</div>
+      ${f ? `<div class="fitm-l">${f.per.map((y) => `<div>${avatar(member(y.u), "xs")}<span>${esc(y.u === S.me.id ? "Você" : member(y.u).name)}</span><span class="meter"><i style="width:${y.m.pct}%"></i></span><b>${y.m.pct}%</b></div>`).join("")}</div>${f.why.length ? `<p class="small">Combina por ter <b>${f.why.map(esc).join("</b>, <b>")}</b>${f.like ? `, e lembra <b>${esc(f.like)}</b>` : ""}.</p>` : f.like ? `<p class="small">Lembra <b>${esc(f.like)}</b>.</p>` : ""}` : ""}
+      <div class="chips">${tags.map((t) => `<span class="tag">${t}</span>`).join("")}</div>
+      <footer class="modal-f fitm-f">${x.g ? `<a class="btn primary" href="#/jogo/${x.g.id}" data-action="close-modal">Ver jogo</a>` : `<button class="btn primary" data-action="fit-add" data-k="${k}" data-s="quero">${icon("plus")} Quero jogar</button>${libGame(S.me.id, x.appid) ? "" : `<button class="btn" data-action="fit-add" data-k="${k}" data-s="comprar">${icon("cart")} Quero comprar</button>`}<button class="btn" data-action="fit-add" data-k="${k}" data-s="">${icon("star")} Já joguei</button>`}
+        ${app ? `<a class="btn" href="https://store.steampowered.com/app/${app}/" target="_blank" rel="noopener">${icon("steam")} Steam</a>` : ""}<span class="grow"></span>${x.rec ? `<button class="linkbtn" data-action="fit-nope" data-id="${x.rec}">Não me interessa</button>` : ""}</footer></div></div>`;
+}
+async function addFit(k, status, btn) {
+  const x = itemByKey(k); btn.disabled = true; btn.textContent = "Adicionando…";
+  try {
+    const g = x.g || (x.rec ? await store.addGame(await gameDetails(x.rec)) : await findOrCreateSteamGame(x.appid, x.name));
+    if (status) await store.saveEntry(g.id, { ...(S.entries.find((e) => e.game_id === g.id && e.user_id === S.me.id) || {}), status });
+    closeModal(); await refresh();
+    if (status) toast(`${g.title}: ${STATUS[status].label}`); else openRateModal(g.id);
+  } catch (e) { toast("Erro ao adicionar: " + e.message); btn.disabled = false; btn.textContent = "Tentar de novo"; }
+}
+
 /* ---------- sorteio: roleta de capas ---------- */
-const DRAW_MODES = [["algum", "Alguém quer", "Jogos na lista de desejos de pelo menos uma pessoa."], ["todos", "Todos querem", "Jogos que estão na lista de desejos de todo mundo escolhido."], ["tem", "Todos têm na Steam", "Jogos que todo mundo escolhido já tem na Steam. É só abrir e jogar."], ["parado", "Parados na Steam", "Jogos da Steam com menos de 2 horas, para tirar a poeira da biblioteca."]];
+const DRAW_MODES = [["gosto", "Combina com a gente", "Desejos, jogos parados na Steam e sugestões com mais chance de agradar quem vai jogar."], ["algum", "Alguém quer", "Jogos na lista de desejos de pelo menos uma pessoa."], ["todos", "Todos querem", "Jogos que estão na lista de desejos de todo mundo escolhido."], ["tem", "Todos têm na Steam", "Jogos que todo mundo escolhido já tem na Steam. É só abrir e jogar."], ["parado", "Parados na Steam", "Jogos da Steam com menos de 2 horas, para tirar a poeira da biblioteca."]];
 const drawPeople = () => ui.drawPeople ?? S.members.map((m) => m.id);
-const drawKey = (x) => (x.g ? "g" + x.g.id : "a" + x.appid);
-// cada item: jogo do site (g) ou só da Steam (appid + nome)
-function drawAll(mode) {
+const drawKey = (x) => (x.g ? "g" + x.g.id : itemKey(x));
+// cada item: jogo do site (g), só da Steam (appid + nome) ou sugestão do catálogo (rec)
+function drawAll(mode) { const l = drawBase(mode); return ui.coop ? l.filter(isTogether) : l; }
+function drawBase(mode) {
   const ps = drawPeople(); if (!ps.length) return [];
+  if (mode === "gosto") {
+    const all = [...S.games.filter((g) => entriesOf(g.id).some((e) => ps.includes(e.user_id) && wants(e))).map((g) => ({ g, name: g.title, appid: steamId(g) })), ...hiddenGems(ps, 15), ...recsFor(ps, 12)];
+    return uniqBy(all, (x) => Taste.baseKey(x.g?.title || x.name)).map((x) => [x, fit(x, ps)]).filter(([, f]) => f && f.pct >= 60).sort((a, b) => b[1].pct - a[1].pct).slice(0, 30).map(([x]) => ({ ...x, name: x.g?.title || x.name }));
+  }
   if (mode === "algum" || mode === "todos") return S.games.filter((g) => { const w = (u) => entriesOf(g.id).some((e) => e.user_id === u && wants(e)); return mode === "todos" ? ps.every(w) : ps.some(w); }).map((g) => ({ g, name: g.title, appid: steamId(g) }));
   const libs = ps.map((u) => new Map(libOf(u).map((l) => [l.appid, l])));
   const base = mode === "tem" ? [...libs[0].values()].filter((l) => libs.every((m) => m.has(l.appid))) : uniqBy(libs.flatMap((m) => [...m.values()].filter((l) => (l.playtime || 0) < 120)), (l) => l.appid);
@@ -1548,27 +1708,33 @@ function drawAll(mode) {
 const drawMode = () => (DRAW_MODES.some(([k]) => k === ui.drawMode) ? ui.drawMode : (DRAW_MODES.find(([k]) => drawAll(k).length > 1) || DRAW_MODES[0])[0]);
 const drawPool = () => drawAll(drawMode()).filter((x) => !ui.drawOut.has(drawKey(x)));
 const shuffle = (a) => { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; };
-const drawCover = (x, cls = "") => cover(x.g || { title: x.name, cover_url: x.appid ? steamImg(x.appid) : "" }, cls, { link: false });
+const drawCover = (x) => itemCover(x);
 const reelHtml = (strip, hit = -1) => strip.map((x, i) => `<span class="reel-i ${i === hit ? "mid hit" : ""}">${drawCover(x)}</span>`).join("");
 const reelAt = (i) => `translate3d(calc(-1 * (${i.toFixed(3)} * (var(--rw) + 14px) + var(--rw) / 2)), 0, 0)`;
+// jogos da Steam que ainda precisam de características: os que todos têm primeiro, depois os parados
+function drawExtra(ps) {
+  const c = {}; ps.forEach((u) => libOf(u).forEach((l) => { (c[l.appid] ||= [0, l])[0]++; }));
+  return Object.values(c).sort((a, b) => b[0] - a[0] || b[1].playtime - a[1].playtime).slice(0, 80).map(([, l]) => ({ g: steamGame(l.appid), appid: l.appid, name: l.name }));
+}
 function drawWin(x) {
-  const ps = drawPeople().map(member), id = steamId(x.g) || x.appid;
+  const ps = drawPeople().map(member), id = steamId(x.g) || x.appid, f = fit(x, drawPeople());
   const quer = x.g ? ps.filter((m) => entriesOf(x.g.id).some((e) => e.user_id === m.id && wants(e))) : [], tem = ps.filter((m) => libGame(m.id, id));
   const who = (l, t) => (l.length ? `<span class="dw-w">${l.map((m) => avatar(m, "xs")).join("")}${l.length === ps.length && ps.length > 1 ? `todo mundo ${t[1]}` : `${l.map((m) => esc(m.name)).join(" e ")} ${l.length > 1 ? t[2] : t[0]}`}</span>` : "");
   return `<span class="rt-kicker">A roleta escolheu</span><h2>${esc(x.name)}</h2>
-    <div class="dw-i">${who(quer, ["quer", "quer", "querem"])}${who(tem, ["tem na Steam", "tem na Steam", "têm na Steam"])}</div>
-    <div class="dw-a">${x.g ? `<a class="btn primary" href="#/jogo/${x.g.id}">Ver jogo</a>` : `<a class="btn primary" href="https://store.steampowered.com/app/${x.appid}/" target="_blank" rel="noopener">${icon("steam")} Ver na Steam</a>`}
+    <div class="dw-i">${f ? fitPill(f, " combina") : ""}${who(quer, ["quer", "quer", "querem"])}${who(tem, ["tem na Steam", "tem na Steam", "têm na Steam"])}</div>
+    <div class="dw-a">${x.g ? `<a class="btn primary" href="#/jogo/${x.g.id}">Ver jogo</a>` : x.rec ? `<button class="btn primary" data-action="fit-open" data-k="r${x.rec}">Ver jogo</button>` : `<a class="btn primary" href="https://store.steampowered.com/app/${x.appid}/" target="_blank" rel="noopener">${icon("steam")} Ver na Steam</a>`}
       <button class="btn" data-action="draw">${icon("dice")} Sortear de novo</button><button class="btn" data-action="draw-skip">${icon("x")} Esse não</button><button class="btn" data-action="draw-copy">${icon("share")} Copiar para o grupo</button></div>`;
 }
 function viewDraw() {
   const ps = drawPeople(), mode = drawMode(), all = drawAll(mode), pool = drawPool(), won = ui.drawWon;
   const noSteam = (mode === "tem" || mode === "parado") ? ps.filter((u) => !libOf(u).length).map((u) => esc(member(u).name)) : [];
+  setTimeout(() => { needTaste(ps, { catalog: mode === "gosto", extra: mode === "tem" || ui.coop || mode === "gosto" ? drawExtra(ps) : [] }); if (mode === "gosto") loadRecCovers(all); }, 0);
   if (!won && !ui.drawIdle?.length) ui.drawIdle = shuffle(pool).slice(0, 12);
   const idle = ui.drawIdle || [], strip = won ? ui.drawStrip : idle.length ? Array.from({ length: idle.length * Math.ceil((idle.length + 16) / idle.length) }, (_, i) => idle[i % idle.length]) : [];
-  const why = !ps.length ? "Escolha pelo menos uma pessoa." : noSteam.length ? `${noSteam.join(" e ")} ainda não importou a Steam.` : all.length > pool.length && pool.length < 2 ? "Você tirou quase todos os jogos. Toque neles embaixo para devolver." : "Precisa de pelo menos 2 jogos. Escolha outra opção em “De onde sortear”.";
+  const why = !ps.length ? "Escolha pelo menos uma pessoa." : mode === "gosto" && !ps.some(hasTaste) ? `Quem vai jogar precisa ter pelo menos ${FIT_MIN} jogos avaliados ou bem jogados.` : ui.coop && drawBase(mode).length > all.length && pool.length < 2 ? "Poucos jogos daqui são para jogar junto. Tire esse filtro ou escolha outra opção." : noSteam.length ? `${noSteam.join(" e ")} ainda não importou a Steam.` : all.length > pool.length && pool.length < 2 ? "Você tirou quase todos os jogos. Toque neles embaixo para devolver." : "Precisa de pelo menos 2 jogos. Escolha outra opção em “De onde sortear”.";
   return `${pageHead("grupo", "O que vamos jogar?", "Escolha quem vai jogar e deixe a roleta decidir.", `<a class="btn" href="#/desejos">${icon("back")} Quero comprar</a>`)}
     <div class="draw-c"><div><span class="label">Quem vai jogar</span><div class="chips">${S.members.map((m) => `<label class="chip ${ps.includes(m.id) ? "on" : ""}"><input type="checkbox" class="sr" data-draw-person="${m.id}" ${ps.includes(m.id) ? "checked" : ""}>${avatar(m, "xs")}${esc(m.id === S.me.id ? "Eu" : m.name)}</label>`).join("")}</div></div>
-      <div><span class="label">De onde sortear</span><div class="chips">${DRAW_MODES.map(([k, l]) => `<label class="chip ${mode === k ? "on" : ""}"><input type="radio" class="sr" name="drawMode" value="${k}" ${mode === k ? "checked" : ""} data-draw-mode>${l}<span class="tab-n">${drawAll(k).length}</span></label>`).join("")}</div></div>
+      <div><span class="label">De onde sortear</span><div class="chips">${DRAW_MODES.map(([k, l]) => `<label class="chip ${mode === k ? "on" : ""}"><input type="radio" class="sr" name="drawMode" value="${k}" ${mode === k ? "checked" : ""} data-draw-mode>${l}<span class="tab-n">${drawAll(k).length}</span></label>`).join("")}<button class="chip coop ${ui.coop ? "on" : ""}" data-action="fit-coop">👥 Só para jogar junto</button></div></div>
       <p class="muted small">${DRAW_MODES.find(([k]) => k === mode)[2]}</p></div>
     <section class="draw ${won ? "won" : ""}" id="draw">
       <button class="draw-s" data-action="draw-sound" title="${ui.drawMute ? "Ligar" : "Desligar"} o som" aria-label="${ui.drawMute ? "Ligar" : "Desligar"} o som">${ui.drawMute ? "🔇" : "🔊"}</button>
@@ -1892,6 +2058,7 @@ function viewGame(id) {
         <div class="gscores">
           <div class="gs main"><span>Nota do grupo</span><b class="${scoreClass(a)}">${fmt(a)}</b><small>${rs.length ? votesText(g.id) : "ninguém avaliou"}</small></div>
           <div class="gs"><span>Minha nota</span><b class="${scoreClass(mine.rating)}">${fmt(mine.rating)}</b><small>${mine.status ? STATUS[mine.status].label : "&nbsp;"}</small></div>
+          ${(() => { const f = !isPlayed(mine) && fit({ g }, [S.me.id]); return f ? `<button class="gs gs-fit" data-action="fit-open" data-k="g${g.id}"><span>Combina<i class="hide-sm"> com você</i></span><b>${f.pct}%</b><small>${esc(f.why[0] || "ver por quê")}</small></button>` : ""; })()}
           ${g.metacritic ? `<div class="gs"><span>Metacritic</span><b>${g.metacritic}</b><small>&nbsp;</small></div>` : ""}
         </div>
         <div class="ghead-a">
@@ -2380,6 +2547,10 @@ document.addEventListener("click", async (ev) => {
       el.disabled = false; el.textContent = "🏆 Atualizar conquistas"; return;
     }
     case "add-steam": return addFromSteam(+el.dataset.appid, el.dataset.name, el);
+    case "fit-open": return openFitModal(el.dataset.k);
+    case "fit-add": return addFit(el.dataset.k, el.dataset.s, el);
+    case "fit-coop": ui.coop = !ui.coop; drawReset(); return render();
+    case "fit-nope": { const n = nopes(); n.add(+id); try { localStorage.setItem(nopeKey(), JSON.stringify([...n].slice(-500))); } catch {} fitMemo.S = null; closeModal(); toast("Certo, esse não aparece mais para você."); return render(); }
     case "draw": return spin();
     case "draw-fast": ui.drawFast = true; return;
     case "draw-skip": if (ui.drawWon) { const k = drawKey(ui.drawWon); ui.drawOut.add(k); document.querySelector(`.draw-l [data-k="${k}"]`)?.classList.add("out"); } if (drawPool().length > 1) return spin(); drawReset(); return render();

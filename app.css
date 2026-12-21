@@ -1350,7 +1350,7 @@ a.t4-slot:hover { border-color: var(--accent); color: var(--accent-2); }
   .whof .label, .phead-a .label { display: none; }
   .whof .chips { flex-wrap: nowrap; width: 100%; }
   .whof .chip { height: 38px; padding: 0 9px; min-width: 0; }
-  .whof .chip:not(.on) { flex: none; width: 40px; justify-content: center; padding: 0; }
+  .whof .chip:not(.on):not(.coop) { flex: none; width: 40px; justify-content: center; padding: 0; }
   .whof .chip:not(.on) .w-n { display: none; }
   .whof .chip .av { margin: 0; }
   .phead:has(.phead-a select) { flex-wrap: nowrap; }
@@ -1407,3 +1407,34 @@ a.t4-slot:hover { border-color: var(--accent); color: var(--accent-2); }
 @media (prefers-reduced-motion: reduce) { .reel-s.idle { transform: translate3d(calc(-6 * (var(--rw) + 14px) - var(--rw) / 2), 0, 0); } }
 @media (max-width: 720px) { .draw { --rw: 124px; margin: 0 -16px; border-radius: 0; border-left: 0; border-right: 0; padding: 26px 0; } .draw-r h2 { font-size: 1.45rem; } .cgrid.draw-l { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; } }
 @media (max-width: 720px) { .draw-r { min-height: 210px; } .draw-c > p { display: none; } }
+
+/* ---------- combina com a gente ---------- */
+.fit { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 99px; font: 800 .76rem var(--head); white-space: nowrap; background: rgba(12,10,20,.86); color: var(--soft); border: 1px solid var(--line-2); width: fit-content; }
+.fit.hi { background: linear-gradient(135deg, #7c3aed, #c026d3); color: #fff; border-color: transparent; }
+.fit.ok { color: #d8b4fe; border-color: rgba(192,132,252,.5); }
+.rec .fit { margin: -20px 0 0 8px; position: relative; z-index: 2; box-shadow: 0 2px 10px rgba(0,0,0,.5); }
+.rec { display: flex; flex-direction: column; gap: 6px; min-width: 0; text-align: left; }
+.rec .cv { width: 100%; } .rec .cc-t, .rec .cc-s { display: block; max-width: 100%; margin-top: 0; } .rec .cc-s .av { vertical-align: middle; }
+.rec:hover .cc-t { color: var(--accent-2); }
+.rec.sk .cv { aspect-ratio: 2 / 3; border-radius: var(--r); background: linear-gradient(100deg, var(--panel) 30%, var(--panel-3) 50%, var(--panel) 70%) 0 0 / 250% 100%; animation: brilho 1.4s linear infinite; }
+@keyframes brilho { from { background-position: 120% 0; } to { background-position: -130% 0; } }
+.likes { display: flex; flex-wrap: wrap; gap: 8px; }
+.like { position: relative; isolation: isolate; overflow: hidden; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line-2); font-size: .86rem; font-weight: 600; }
+.like::before { content: ""; position: absolute; z-index: -1; inset: 0 auto 0 0; width: var(--v); background: var(--accent-soft); }
+.fitw { gap: 10px 16px; }
+.gs-fit { text-align: left; border-color: rgba(192,38,211,.45); background: linear-gradient(160deg, rgba(124,58,237,.22), var(--panel)); }
+.gs-fit b { color: #e9d5ff; } .gs-fit:hover { border-color: #c026d3; }
+.modal.fitm { max-width: 620px; padding: 0; overflow: hidden auto; }
+.fitm-a { position: relative; height: 230px; background: var(--panel-2) var(--bg, none) center 25% / cover; }
+.fitm-a::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, var(--panel), transparent 60%); }
+.fitm-a .ibtn { position: absolute; right: 12px; top: 12px; z-index: 2; background: rgba(12,10,20,.75); }
+.fitm-h { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; } .fitm-h h2 { font-size: 1.45rem; overflow-wrap: anywhere; }
+.fitm-p { text-align: right; flex: none; } .fitm-p b { display: block; font: 800 2.1rem/1 var(--head); color: #e9d5ff; } .fitm-p small { color: var(--muted); }
+.fitm-l { display: flex; flex-direction: column; gap: 10px; }
+.fitm-l > div { display: grid; grid-template-columns: 24px 110px minmax(0, 1fr) 44px; align-items: center; gap: 10px; font-size: .88rem; } .fitm-l > div > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .fitm-l b { text-align: right; }
+.fitm-f { flex-wrap: wrap; }
+@media (max-width: 720px) { .fitw .label { display: none; } .fitw .chips { width: 100%; } .fitm-a { height: 170px; } .fit { font-size: .7rem; height: 22px; padding: 0 7px; } }
+.fitm-a { flex: none; }
+.gs-fit i { font-style: normal; }
+.fitm-f { padding: 14px 0 0; margin: 0; }
+@media (max-width: 720px) { .gscores:has(> :nth-child(4)) { flex-wrap: wrap; } .gscores:has(> :nth-child(4)) > * { flex: 1 1 42%; } }
