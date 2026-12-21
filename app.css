@@ -844,9 +844,8 @@ body.app .side:hover::-webkit-scrollbar-thumb { background: #3a3256; background-
 }
 .cgrid.fixed5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 @media (max-width: 720px) {
-  .cgrid.fixed5 { display: flex; overflow-x: auto; gap: 12px; padding-bottom: 6px; scrollbar-width: none; }
-  .cgrid.fixed5::-webkit-scrollbar { display: none; }
-  .cgrid.fixed5 > * { flex: none; width: 118px; }
+  .cgrid.fixed5 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; }
+  .cgrid.fixed5.r3 > :nth-child(n+4) { display: none; }
 }
 .rprof { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px; align-items: stretch; }
 .rp-left { display: flex; flex-direction: column; gap: 16px; }
@@ -1326,3 +1325,47 @@ a.t4-slot:hover { border-color: var(--accent); color: var(--accent-2); }
 .row.free { opacity: .6; }
 .av-free { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 1px dashed var(--line-2); font-size: .85rem; filter: grayscale(1); }
 @media (max-width: 700px) { .now-c { min-height: 140px; } }
+
+/* ---------- cor da página (arte do jogo / cor da pessoa) ---------- */
+#main.tinted { --accent-2: var(--tint); --accent-soft: color-mix(in srgb, var(--tint) 15%, transparent);
+  background: radial-gradient(1100px 620px at 50% 260px, color-mix(in srgb, var(--tint) 13%, transparent), transparent 75%) no-repeat; }
+.tinted .pn.on { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 65%, transparent); }
+.tinted .meter i { background: var(--tint); }
+.tinted .mb i { background: linear-gradient(180deg, var(--tint), color-mix(in srgb, var(--tint) 55%, #0c0a14)); }
+.tinted .cv:hover, .tinted .phl:hover { border-color: var(--tint); }
+.tinted .psec-h { border-bottom-color: color-mix(in srgb, var(--tint) 25%, transparent); }
+.tinted .gs.main { border-color: color-mix(in srgb, var(--tint) 45%, transparent); background: linear-gradient(160deg, color-mix(in srgb, var(--tint) 14%, transparent), var(--panel)); }
+.now-c::after { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: var(--pc, var(--accent)); }
+
+/* explicação que só abre se a pessoa quiser */
+.help { font-size: .84rem; color: var(--muted); }
+.help summary { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; list-style: none; font-weight: 600; }
+.help summary::-webkit-details-marker { display: none; }
+.help summary:hover { color: var(--text); }
+.help summary .ico { width: 16px; height: 16px; }
+.help p { margin-top: 8px; max-width: 760px; color: var(--soft); line-height: 1.5; }
+.pd b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
+.w-n { overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- celular ---------- */
+@media (max-width: 960px) { .toast { bottom: calc(80px + env(safe-area-inset-bottom)); } }
+@media (max-width: 720px) {
+  .whof .label, .phead-a .label { display: none; }
+  .whof .chips { flex-wrap: nowrap; width: 100%; }
+  .whof .chip { height: 38px; padding: 0 9px; min-width: 0; }
+  .whof .chip:not(.on) { flex: none; width: 40px; justify-content: center; padding: 0; }
+  .whof .chip:not(.on) .w-n { display: none; }
+  .whof .chip .av { margin: 0; }
+  .phead:has(.phead-a select) { flex-wrap: nowrap; }
+  .phead-a select { max-width: 150px; }
+  .toolbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .toolbar > .search { grid-column: 1 / -1; }
+  .toolbar > select { width: 100%; min-width: 0; }
+  .gs span { font-size: .6rem; letter-spacing: 0; white-space: nowrap; }
+  .gs { padding: 8px 10px; }
+  .pd b { font-size: .8rem; min-height: 2.5em; }
+}
+/* o banner some aos poucos no fundo colorido, sem emenda */
+.tinted .pbanner, .tinted .gbanner { background-color: transparent; -webkit-mask-image: linear-gradient(#000 45%, transparent); mask-image: linear-gradient(#000 45%, transparent); }
+.tinted .pbanner::after, .tinted .gbanner::after { background: linear-gradient(0deg, rgba(12,10,20,.75), rgba(12,10,20,.45) 55%, rgba(12,10,20,.15)); }
+@media (max-width: 720px) { .gs span { font-size: .56rem; } }
