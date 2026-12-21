@@ -3,10 +3,10 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261222c";
-import { createStore } from "./store.js?v=20261222c";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222c";
-import * as Taste from "./taste.js?v=20261222c";
+import { CONFIG } from "./config.js?v=20261222d";
+import { createStore } from "./store.js?v=20261222d";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222d";
+import * as Taste from "./taste.js?v=20261222d";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -1619,18 +1619,20 @@ const nopeKey = () => `miudinhos-nao-quero-${S.me.id}`;
 const nopes = () => { try { return new Set(JSON.parse(localStorage.getItem(nopeKey()) || "[]")); } catch { return new Set(); } };
 const onPlat = (r, uids) => { const want = new Set(["pc"]); uids.forEach((u) => (member(u).platforms || "").split(",").forEach((p) => { const k = p.toLowerCase(); if (/playstation/.test(k)) want.add("playstation"); if (/xbox/.test(k)) want.add("xbox"); if (/nintendo|switch/.test(k)) want.add("nintendo"); if (/celular/.test(k)) want.add("android").add("ios"); })); return !r.p?.length || r.p.some((p) => want.has(p)); };
 // sugestões de jogos que ninguém dessas pessoas jogou (inclui os que outro amigo já avaliou)
-function recsFor(uids, n = 18) {
+function recsFor(uids, n = 18, coop = !!ui.coop) {
   const who = uids.filter(hasTaste); if (!who.length) return [];
-  const key = "recs|" + poolKey(uids) + "|" + !!ui.coop + "|" + n, m = memo(); if (m.f.has(key)) return m.f.get(key);
+  const key = "recs|" + poolKey(uids) + "|" + coop + "|" + n, m = memo(); if (m.f.has(key)) return m.f.get(key);
   const no = nopes(), had = new Set(uids.flatMap((u) => entriesBy(u)).map((e) => gameById(e.game_id)).filter(Boolean).flatMap((g) => [g.rawg_id, Taste.baseKey(g.title)]));
   uids.forEach((u) => libOf(u).forEach((l) => (uids.length === 1 || l.playtime >= 120) && had.add(Taste.baseKey(l.name))));
   const pool = [...new Set([...(TD.c[poolKey(uids)]?.ids || []), ...S.games.map((g) => g.rawg_id).filter(Boolean)])].map((id) => TD.r[id]).filter((r) => r?.t.length && r.n);
-  const out = Taste.recommend(pool, who.map(tasteOf), { n, skip: (r) => no.has(r.id) || had.has(r.id) || had.has(Taste.baseKey(r.n)) || !onPlat(r, uids) || (ui.coop && !isTogether({ rec: r.id })) }).map(({ g }) => ({ rec: g.id, name: g.n, g: S.games.find((x) => x.rawg_id === g.id) || null }));
+  const out = Taste.recommend(pool, who.map(tasteOf), { n, skip: (r) => no.has(r.id) || had.has(r.id) || had.has(Taste.baseKey(r.n)) || !onPlat(r, uids) || (coop && !isTogether({ rec: r.id })) }).map(({ g }) => ({ rec: g.id, name: g.n, g: S.games.find((x) => x.rawg_id === g.id) || null }));
   m.f.set(key, out); return out;
 }
+const NOT_GAME = /\b(demo|playtest|soundtrack|dedicated server|test server|public test|benchmark|sdk|artbook|editor|steamvr|wallpaper engine|soundpad|rpg maker|aseprite|crosshair|fps monitor|vtube|obs studio)\b/i;
+const realGames = (uid) => libOf(uid).filter((l) => !NOT_GAME.test(l.name));
 // parados na Steam (menos de 2 h) que têm tudo para agradar
 function hiddenGems(uids, n = 12) {
-  const libs = uids.flatMap((u) => libOf(u).filter((l) => (l.playtime || 0) < 120));
+  const libs = uids.flatMap((u) => realGames(u).filter((l) => (l.playtime || 0) < 120));
   return uniqBy(libs, (l) => l.appid).map((l) => ({ g: steamGame(l.appid), appid: l.appid, name: cleanName(l.name) })).filter((x) => !ui.coop || isTogether(x)).map((x) => [x, fit(x, uids)]).filter(([, f]) => f && !f.weak && f.pct >= 60).sort((a, b) => b[1].pct - a[1].pct).slice(0, n).map(([x]) => x);
 }
 const recGame = (x) => { const r = TD.r[x.rec] || {}, id = TD.x[x.rec]; return x.g || { title: r.n || x.name, cover_url: id ? steamImg(id) : "", background_url: (r.img || "").replace(/(media\.rawg\.io\/media\/)(?!resize|crop)/, "$1resize/640/-/") }; };
@@ -1665,7 +1667,8 @@ async function addFit(k, status, btn) {
 }
 
 /* ---------- sorteio: roleta de capas ---------- */
-const DRAW_MODES = [["gosto", "Combina com a gente", "Desejos, jogos parados na Steam e sugestões com mais chance de agradar quem vai jogar."], ["algum", "Alguém quer", "Jogos na lista de desejos de pelo menos uma pessoa."], ["todos", "Todos querem", "Jogos que estão na lista de desejos de todo mundo escolhido."], ["tem", "Todos têm na Steam", "Jogos que todo mundo escolhido já tem na Steam. É só abrir e jogar."], ["parado", "Parados na Steam", "Jogos da Steam com menos de 2 horas, para tirar a poeira da biblioteca."]];
+const DRAW_MODES = [["gosto", "Combina", "Mistura a lista de desejos, os parados na Steam e jogos novos. Quanto mais combina com quem vai jogar, maior a chance."], ["algum", "Alguém quer", "Jogos na lista de desejos de pelo menos uma pessoa. Todos com a mesma chance."], ["todos", "Todos querem", "Jogos que estão na lista de desejos de todo mundo escolhido."], ["tem", "Todos têm na Steam", "Jogos que todo mundo escolhido já tem na Steam. É só abrir e jogar."], ["parado", "Parados na Steam", "Jogos da Steam com menos de 2 horas, para tirar a poeira da biblioteca."]];
+const DRAW_SRC = [["quer", "Lista de desejos", "cart"], ["parado", "Parados na Steam", "steam"], ["novo", "Para conhecer", "spark"]];
 const drawPeople = () => ui.drawPeople ?? S.members.map((m) => m.id);
 const drawKey = (x) => (x.g ? "g" + x.g.id : itemKey(x));
 // cada item: jogo do site (g), só da Steam (appid + nome) ou sugestão do catálogo (rec)
@@ -1673,15 +1676,34 @@ function drawAll(mode) { const l = drawBase(mode); return ui.coop ? l.filter(isT
 function drawBase(mode) {
   const ps = drawPeople(); if (!ps.length) return [];
   if (mode === "gosto") {
-    const all = [...S.games.filter((g) => entriesOf(g.id).some((e) => ps.includes(e.user_id) && wants(e))).map((g) => ({ g, name: g.title, appid: steamId(g) })), ...hiddenGems(ps, 15), ...recsFor(ps, 12)];
-    return uniqBy(all, (x) => Taste.baseKey(x.g?.title || x.name)).map((x) => [x, fit(x, ps)]).filter(([, f]) => f && f.pct >= 60).sort((a, b) => b[1].pct - a[1].pct).slice(0, 30).map(([x]) => ({ ...x, name: x.g?.title || x.name }));
+    // desejo entra sempre (alguém já escolheu); os outros precisam combinar bem. Com mais de uma pessoa, jogo novo só se der para jogar junto
+    const quer = S.games.filter((g) => entriesOf(g.id).some((e) => ps.includes(e.user_id) && wants(e))).map((g) => ({ g, appid: steamId(g), src: "quer" }));
+    const parado = hiddenGems(ps, 40).map((x) => ({ ...x, src: "parado", own: ps.filter((u) => libGame(u, x.appid)).length })).sort((a, b) => b.own - a.own || fit(b, ps).pct - fit(a, ps).pct).slice(0, 12);
+    const novo = recsFor(ps, 8, !!ui.coop || ps.length > 1).map((x) => ({ ...x, src: "novo" }));
+    return uniqBy([...quer, ...parado, ...novo].map((x) => ({ ...x, name: x.g?.title || x.name })), (x) => Taste.baseKey(x.name)).filter((x) => { const f = fit(x, ps); return x.src === "quer" ? !f || f.pct >= 35 : f && f.pct >= 65; });
   }
   if (mode === "algum" || mode === "todos") return S.games.filter((g) => { const w = (u) => entriesOf(g.id).some((e) => e.user_id === u && wants(e)); return mode === "todos" ? ps.every(w) : ps.some(w); }).map((g) => ({ g, name: g.title, appid: steamId(g) }));
-  const libs = ps.map((u) => new Map(libOf(u).map((l) => [l.appid, l])));
+  const libs = ps.map((u) => new Map(realGames(u).map((l) => [l.appid, l])));
   const base = mode === "tem" ? [...libs[0].values()].filter((l) => libs.every((m) => m.has(l.appid))) : uniqBy(libs.flatMap((m) => [...m.values()].filter((l) => (l.playtime || 0) < 120)), (l) => l.appid);
   return base.map((l) => { const g = steamGame(l.appid); return { g, name: g?.title || cleanName(l.name), appid: l.appid }; });
 }
-const drawMode = () => (DRAW_MODES.some(([k]) => k === ui.drawMode) ? ui.drawMode : (DRAW_MODES.find(([k]) => drawAll(k).length > 1) || DRAW_MODES[0])[0]);
+const drawMode = () => DRAW_MODES.some(([k]) => k === ui.drawMode) ? ui.drawMode : hasRawg() && !TD.c[poolKey(drawPeople())] && drawPeople().some(hasTaste) ? "gosto" : (DRAW_MODES.find(([k]) => drawAll(k).length > 1) || DRAW_MODES[0])[0];
+const drawRecent = () => { try { return JSON.parse(localStorage.getItem("miudinhos-sorteados") || "[]"); } catch { return []; } };
+// peso de cada jogo: em "Combina" conta a afinidade e quantas pessoas querem ou têm; o que saiu há pouco quase não repete
+function drawWeight(x, recent) {
+  const ps = drawPeople(); let w = 1;
+  if (drawMode() === "gosto") {
+    const f = fit(x, ps), k = Math.max(0, ((f?.pct ?? 60) - 35) / 60), n = x.src === "quer" ? ps.filter((u) => entriesOf(x.g.id).some((e) => e.user_id === u && wants(e))).length : x.own || 0;
+    w = (.3 + 1.7 * k * k) * (1 + .5 * Math.max(0, n - 1));
+  }
+  return w * (recent.includes(drawKey(x)) ? .15 : 1);
+}
+function drawPick(pool) {
+  const recent = drawRecent().slice(0, Math.min(3, pool.length - 1)), ws = pool.map((x) => drawWeight(x, recent)); let r = Math.random() * sum(ws);
+  const won = pool[ws.findIndex((w) => (r -= w) <= 0)] || pool.at(-1);
+  try { localStorage.setItem("miudinhos-sorteados", JSON.stringify([drawKey(won), ...drawRecent().filter((k) => k !== drawKey(won))].slice(0, 10))); } catch {}
+  return won;
+}
 const drawPool = () => drawAll(drawMode()).filter((x) => !ui.drawOut.has(drawKey(x)));
 const shuffle = (a) => { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; };
 const drawCover = (x) => itemCover(x);
@@ -1693,31 +1715,41 @@ function drawExtra(ps) {
   return Object.values(c).sort((a, b) => b[0] - a[0] || b[1].playtime - a[1].playtime).slice(0, 80).map(([, l]) => ({ g: steamGame(l.appid), appid: l.appid, name: l.name }));
 }
 function drawWin(x) {
-  const ps = drawPeople().map(member), id = steamId(x.g) || x.appid, f = fit(x, drawPeople());
-  const quer = x.g ? ps.filter((m) => entriesOf(x.g.id).some((e) => e.user_id === m.id && wants(e))) : [], tem = ps.filter((m) => libGame(m.id, id));
-  const who = (l, t) => (l.length ? `<span class="dw-w">${l.map((m) => avatar(m, "xs")).join("")}${l.length === ps.length && ps.length > 1 ? `todo mundo ${t[1]}` : `${l.map((m) => esc(m.name)).join(" e ")} ${l.length > 1 ? t[2] : t[0]}`}</span>` : "");
-  return `<span class="rt-kicker">A roleta escolheu</span><h2>${esc(x.name)}</h2>
-    <div class="dw-i">${f ? fitPill(f, " combina") : ""}${who(quer, ["quer", "quer", "querem"])}${who(tem, ["tem na Steam", "tem na Steam", "têm na Steam"])}</div>
-    <div class="dw-a">${x.g ? `<a class="btn primary" href="#/jogo/${x.g.id}">Ver jogo</a>` : x.rec ? `<button class="btn primary" data-action="fit-open" data-k="r${x.rec}">Ver jogo</button>` : `<a class="btn primary" href="https://store.steampowered.com/app/${x.appid}/" target="_blank" rel="noopener">${icon("steam")} Ver na Steam</a>`}
+  const ps = drawPeople().map(member), id = steamId(x.g) || x.appid || TD.x[x.rec], f = fit(x, drawPeople());
+  const quer = x.g ? ps.filter((m) => entriesOf(x.g.id).some((e) => e.user_id === m.id && wants(e))) : [], tem = id ? ps.filter((m) => libGame(m.id, id)) : [], falta = tem.length ? ps.filter((m) => !tem.includes(m)) : [];
+  const nm = (m) => (m.id === S.me.id ? "você" : esc(m.name)), list = (l) => l.map(nm).join(" e ").replace(/^v/, "V");
+  const line = (l, um, varios) => (l.length ? `<span class="dw-w">${l.map((m) => avatar(m, "xs")).join("")}${l.length === ps.length && ps.length > 1 ? `Todo mundo ${um}` : `${list(l)} ${l.length > 1 ? varios : um}`}</span>` : "");
+  const why = !quer.length && !tem.length && f ? `<span class="dw-w">${f.like ? `Parecido com <b>${esc(f.like)}</b>` : esc(f.why.join(" · "))}</span>` : "";
+  return `<span class="rt-kicker" role="status">${x.src === "novo" ? "A roleta achou um jogo novo" : "A roleta escolheu"}</span><h2>${esc(x.name)}</h2>
+    <div class="dw-i">${f ? fitPill(f, " combina") : ""}${line(quer, "quer", "querem")}${line(tem, "tem na Steam", "têm na Steam")}${falta.length ? `<span class="dw-w muted">falta para ${falta.map(nm).join(" e ")}</span>` : ""}${why}${id && tem.length < ps.length ? priceTag(id) : ""}</div>
+    <div class="dw-a">${x.g ? `<a class="btn primary" href="#/jogo/${x.g.id}">Ver jogo</a>` : `<button class="btn primary" data-action="fit-open" data-k="${itemKey(x)}">Ver jogo</button>`}
       <button class="btn" data-action="draw">${icon("dice")} Sortear de novo</button><button class="btn" data-action="draw-skip">${icon("x")} Esse não</button><button class="btn" data-action="draw-copy">${icon("share")} Copiar para o grupo</button></div>`;
+}
+// lista do que está na roleta, separada por de onde veio
+function drawList(all, mode) {
+  const btn = (x) => { const out = ui.drawOut.has(drawKey(x)), f = mode === "gosto" ? fit(x, drawPeople()) : null; return `<button class="di ${out ? "out" : ""}" data-action="draw-toggle" data-k="${drawKey(x)}" title="${esc(x.name)}" aria-pressed="${!out}">${drawCover(x)}<b>${esc(x.name)}</b>${f ? `<small>✦ ${f.pct}%</small>` : ""}</button>`; };
+  const group = (t, ic, l, k) => { const on = l.filter((x) => !ui.drawOut.has(drawKey(x))).length; return `<section class="psec dg" style="--n:${Math.min(l.length, 24)}"><header class="psec-h"><h2>${icon(ic)} ${t}<span class="tab-n">${on === l.length ? on : `${on} de ${l.length}`}</span></h2><button class="card-link" data-action="draw-group" data-k="${k}" data-out="${on ? 1 : ""}">${on ? "Tirar todos" : "Devolver todos"}</button></header><div class="cgrid draw-l">${l.slice(0, ui.drawAllOpen ? 400 : 24).map(btn).join("")}</div></section>`; };
+  if (!all.length) return "";
+  const groups = mode === "gosto" ? DRAW_SRC.map(([k, t, ic]) => [t, ic, all.filter((x) => x.src === k).sort((a, b) => (fit(b, drawPeople())?.pct || 0) - (fit(a, drawPeople())?.pct || 0)), k]).filter(([, , l]) => l.length) : [["Na roleta", "dice", all, ""]];
+  return `<p class="muted small">Toque num jogo para tirar da roleta ou devolver.</p><div class="dgs">${groups.map((g) => group(...g)).join("")}</div>${mode !== "gosto" && all.length > 24 ? `<button class="linkbtn" data-action="draw-more">${ui.drawAllOpen ? "Mostrar menos" : `Ver todos os ${all.length}`}</button>` : ""}`;
 }
 function viewDraw() {
   const ps = drawPeople(), mode = drawMode(), all = drawAll(mode), pool = drawPool(), won = ui.drawWon;
   const noSteam = (mode === "tem" || mode === "parado") ? ps.filter((u) => !libOf(u).length).map((u) => esc(member(u).name)) : [];
   setTimeout(() => { needTaste(ps, { catalog: mode === "gosto", extra: mode === "tem" || ui.coop || mode === "gosto" ? drawExtra(ps) : [] }); if (mode === "gosto") loadRecCovers(all); }, 0);
-  if (!won && !ui.drawIdle?.length) ui.drawIdle = shuffle(pool).slice(0, 12);
+  if (!won && (!ui.drawIdle?.length || ui.drawIdleN !== pool.length)) { ui.drawIdle = shuffle(pool).slice(0, 12); ui.drawIdleN = pool.length; }
   const idle = ui.drawIdle || [], strip = won ? ui.drawStrip : idle.length ? Array.from({ length: idle.length * Math.ceil((idle.length + 16) / idle.length) }, (_, i) => idle[i % idle.length]) : [];
-  const why = !ps.length ? "Escolha pelo menos uma pessoa." : mode === "gosto" && !ps.some(hasTaste) ? `Quem vai jogar precisa ter pelo menos ${FIT_MIN} jogos avaliados ou bem jogados.` : ui.coop && drawBase(mode).length > all.length && pool.length < 2 ? "Poucos jogos daqui são para jogar junto. Tire esse filtro ou escolha outra opção." : noSteam.length ? `${noSteam.join(" e ")} ainda não importou a Steam.` : all.length > pool.length && pool.length < 2 ? "Você tirou quase todos os jogos. Toque neles embaixo para devolver." : "Precisa de pelo menos 2 jogos. Escolha outra opção em “De onde sortear”.";
+  const why = !ps.length ? "Escolha pelo menos uma pessoa." : mode === "gosto" && !ps.some(hasTaste) ? `Quem vai jogar precisa ter pelo menos ${FIT_MIN} jogos avaliados ou bem jogados.` : ui.coop && drawBase(mode).length > all.length && pool.length < 2 ? "Poucos jogos daqui são para jogar junto. Tire esse filtro ou escolha outra opção." : mode === "gosto" && !TD.c[poolKey(ps)] && hasRawg() ? "Montando a roleta…" : noSteam.length ? `${noSteam.join(" e ")} ainda não importou a Steam.` : all.length > pool.length && pool.length < 2 ? "Você tirou quase todos os jogos. Toque neles embaixo para devolver." : "Precisa de pelo menos 2 jogos. Escolha outra opção em “De onde sortear”.";
   return `${pageHead("grupo", "O que vamos jogar?", "Escolha quem vai jogar e deixe a roleta decidir.", `<a class="btn" href="#/desejos">${icon("back")} Quero comprar</a>`)}
     <div class="draw-c"><div><span class="label">Quem vai jogar</span><div class="chips">${S.members.map((m) => `<label class="chip ${ps.includes(m.id) ? "on" : ""}"><input type="checkbox" class="sr" data-draw-person="${m.id}" ${ps.includes(m.id) ? "checked" : ""}>${avatar(m, "xs")}${esc(m.id === S.me.id ? "Eu" : m.name)}</label>`).join("")}</div></div>
-      <div><span class="label">De onde sortear</span><div class="chips">${DRAW_MODES.map(([k, l]) => `<label class="chip ${mode === k ? "on" : ""}"><input type="radio" class="sr" name="drawMode" value="${k}" ${mode === k ? "checked" : ""} data-draw-mode>${l}<span class="tab-n">${drawAll(k).length}</span></label>`).join("")}<button class="chip coop ${ui.coop ? "on" : ""}" data-action="fit-coop">👥 Só para jogar junto</button></div></div>
+      <div><span class="label">De onde sortear</span><div class="chips">${DRAW_MODES.map(([k, l]) => `<label class="chip ${mode === k ? "on" : ""} ${drawAll(k).length ? "" : "zero"}"><input type="radio" class="sr" name="drawMode" value="${k}" ${mode === k ? "checked" : ""} data-draw-mode>${l}<span class="tab-n">${drawAll(k).length}</span></label>`).join("")}<button class="chip coop ${ui.coop ? "on" : ""}" data-action="fit-coop">👥 Só para jogar junto</button></div></div>
       <p class="muted small">${DRAW_MODES.find(([k]) => k === mode)[2]}</p></div>
     <section class="draw ${won ? "won" : ""}" id="draw">
       <button class="draw-s" data-action="draw-sound" title="${ui.drawMute ? "Ligar" : "Desligar"} o som" aria-label="${ui.drawMute ? "Ligar" : "Desligar"} o som">${ui.drawMute ? "🔇" : "🔊"}</button>
       <div class="reel">${strip.length ? `<div class="reel-s ${won ? "" : "idle"}" id="reel" style="${won ? `transform:${reelAt(ui.drawIdx)}` : `--n:${idle.length}`}">${reelHtml(strip, won ? ui.drawIdx : -1)}</div>` : ""}<i class="reel-m"></i></div>
-      <div class="draw-r" id="draw-r" aria-live="polite">${won ? drawWin(won) : pool.length > 1 ? `<button class="btn primary lg" data-action="draw">${icon("dice")} Girar a roleta</button><small class="muted">${pool.length} jogos na roleta</small>` : `<p class="muted">${why}</p>`}</div>
+      <div class="draw-r" id="draw-r">${won ? drawWin(won) : pool.length > 1 ? `<button class="btn primary lg" data-action="draw">${icon("dice")} Girar a roleta</button><small class="muted">${pool.length} jogos na roleta</small>` : `<p class="muted">${why}</p>`}</div>
     </section>
-    ${all.length ? card(`Na roleta <span class="tab-n">${pool.length}</span>`, `<p class="muted small">Toque num jogo para tirar ou devolver.</p><div class="cgrid draw-l">${all.slice(0, ui.drawAllOpen ? 400 : 20).map((x) => `<button class="${ui.drawOut.has(drawKey(x)) ? "out" : ""}" data-action="draw-toggle" data-k="${drawKey(x)}" title="${esc(x.name)}" aria-pressed="${!ui.drawOut.has(drawKey(x))}">${drawCover(x)}</button>`).join("")}</div>${all.length > 20 ? `<button class="linkbtn" data-action="draw-more">${ui.drawAllOpen ? "Mostrar menos" : `Ver todos os ${all.length}`}</button>` : ""}`, { ico: "dice" }) : ""}`;
+    ${drawList(all, mode)}`;
 }
 let drawAudio;
 function drawTick(freq = 900, vol = 0.03, dur = 0.03) {
@@ -1732,7 +1764,7 @@ function drawTick(freq = 900, vol = 0.03, dur = 0.03) {
 // a fita é montada com o sorteado numa posição fixa; o que para no meio é sempre o resultado
 function spin() {
   const pool = drawPool(); if (pool.length < 2 || ui.spinning) return;
-  const won = pool[Math.floor(Math.random() * pool.length)], idx = 46, strip = [];
+  const won = drawPick(pool), idx = 46, strip = [];
   while (strip.length < idx + 8) { const s = shuffle(pool); if (strip.length && drawKey(s[0]) === drawKey(strip.at(-1))) s.push(s.shift()); strip.push(...s); }
   strip.length = idx + 8;
   const others = pool.filter((x) => drawKey(x) !== drawKey(won)), any = (no) => { const o = others.filter((x) => drawKey(x) !== no); const l = o.length ? o : others; return l[Math.floor(Math.random() * l.length)]; };
@@ -1741,22 +1773,22 @@ function spin() {
   const box = document.getElementById("draw"), res = document.getElementById("draw-r");
   let reel = document.getElementById("reel"); reel.className = "reel-s"; reel.style.transform = reelAt(3); reel.innerHTML = reelHtml(strip);
   box.classList.remove("won"); box.classList.add("spin"); box.style.removeProperty("--tint");
-  res.innerHTML = `<p class="draw-w">Girando…</p><button class="linkbtn" data-action="draw-fast">Pular</button>`;
+  res.innerHTML = `<p class="draw-w" id="draw-now">&nbsp;</p><button class="linkbtn" data-action="draw-fast">Pular</button>`;
   const from = 3, stop = idx + (Math.random() - 0.5) * 0.7, T = 5600, settle = 450, t0 = performance.now(), items = reel.children; let last = -1;
   box.scrollIntoView({ block: "center", behavior: "smooth" });
   ui.drawFast = false;
-  const lock = document.querySelectorAll(".draw-c, .draw-l"); lock.forEach((x) => (x.inert = true));
+  const lock = document.querySelectorAll(".draw-c, .dg"); lock.forEach((x) => (x.inert = true));
   const frame = (now) => {
     if (!reel.isConnected) { ui.spinning = false; return; }
     const t = ui.drawFast ? T + settle : now - t0, k = Math.min(1, t / T), s = Math.max(0, Math.min(1, (t - T) / settle));
     const i = s ? stop + (idx - stop) * (1 - Math.pow(1 - s, 3)) : from + (stop - from) * (1 - Math.pow(1 - k, 4));
     reel.style.transform = reelAt(i);
     const m = Math.round(i);
-    if (m !== last) { items[last]?.classList.remove("mid"); items[m]?.classList.add("mid"); last = m; drawTick(620 + 380 * k); }
+    if (m !== last) { items[last]?.classList.remove("mid"); items[m]?.classList.add("mid"); last = m; const nw = document.getElementById("draw-now"); if (nw && strip[m]) nw.textContent = strip[m].name; drawTick(620 + 380 * k); }
     if (t < T + settle) return requestAnimationFrame(frame);
     Object.assign(ui, { spinning: false, drawWon: won });
     lock.forEach((x) => (x.inert = false));
-    items[idx].classList.add("mid", "hit"); box.classList.remove("spin"); box.classList.add("won"); res.innerHTML = drawWin(won);
+    items[idx].classList.add("mid", "hit"); box.classList.remove("spin"); box.classList.add("won"); res.innerHTML = drawWin(won); if (pricePending.size) setTimeout(loadPendingPrices, 2400);
     [523, 659, 784, 1047].forEach((f, n) => setTimeout(() => drawTick(f, 0.06, 0.28), n * 90));
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const c = document.createElement("div"); c.className = "conf"; const cs = ["#a78bfa", "#f5b942", "#34d399", "#60a5fa", "#f472b6"];
@@ -2531,6 +2563,7 @@ document.addEventListener("click", async (ev) => {
     case "draw-fast": ui.drawFast = true; return;
     case "draw-skip": if (ui.drawWon) { const k = drawKey(ui.drawWon); ui.drawOut.add(k); document.querySelector(`.draw-l [data-k="${k}"]`)?.classList.add("out"); } if (drawPool().length > 1) return spin(); drawReset(); return render();
     case "draw-toggle": if (ui.spinning) return; { const k = el.dataset.k; if (!ui.drawOut.delete(k)) ui.drawOut.add(k); } drawReset(); return render();
+    case "draw-group": if (ui.spinning) return; drawAll(drawMode()).filter((x) => !el.dataset.k || x.src === el.dataset.k).forEach((x) => (el.dataset.out ? ui.drawOut.add(drawKey(x)) : ui.drawOut.delete(drawKey(x)))); drawReset(); return render();
     case "draw-more": ui.drawAllOpen = !ui.drawAllOpen; return render();
     case "draw-sound": ui.drawMute = !ui.drawMute; try { localStorage.setItem("miudinhos-roleta-mudo", ui.drawMute ? "1" : ""); } catch {} el.textContent = ui.drawMute ? "🔇" : "🔊"; el.title = `${ui.drawMute ? "Ligar" : "Desligar"} o som`; return;
     case "draw-copy": return copy(`🎲 A roleta do ${CONFIG.groupName} escolheu: ${ui.drawWon.name}! Bora jogar?`, "Copiado! É só colar no grupo.");

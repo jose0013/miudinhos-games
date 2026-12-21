@@ -1400,12 +1400,15 @@ a.t4-slot:hover { border-color: var(--accent); color: var(--accent-2); }
 .conf { position: absolute; left: 50%; top: 170px; z-index: 2; pointer-events: none; }
 .conf i { position: absolute; width: 9px; height: 14px; border-radius: 2px; opacity: 0; animation: confete 2s cubic-bezier(.15,.7,.4,1) var(--d) both; }
 @keyframes confete { 0% { opacity: 1; transform: none; } 45% { opacity: 1; transform: translate(var(--x), var(--y)) rotate(calc(var(--r) / 2)); } 100% { opacity: 0; transform: translate(calc(var(--x) * 1.15), calc(var(--y) + 330px)) rotate(var(--r)); } }
-.cgrid.draw-l { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 12px; }
-.draw-l button { position: relative; min-width: 0; transition: opacity .15s; }
-.draw-l button.out { opacity: .3; filter: grayscale(1); }
-.draw-l button:hover .cv { border-color: var(--accent-2); }
+.dg { margin-top: 4px; } .dg .tab-n { margin-left: 4px; font-family: var(--font); }
+.cgrid.draw-l { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 16px 14px; }
+.di { display: flex; flex-direction: column; gap: 3px; min-width: 0; text-align: left; transition: opacity .15s; }
+.di .cv { width: 100%; margin-bottom: 4px; } .di b { font-size: .8rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .di small { color: #c4a5fd; font-size: .74rem; font-weight: 700; }
+.di.out { opacity: .32; filter: grayscale(1); } .di.out b { text-decoration: line-through; }
+.di:hover .cv { border-color: var(--accent-2); }
+.chip.zero:not(.on) { opacity: .5; }
 @media (prefers-reduced-motion: reduce) { .reel-s.idle { transform: translate3d(calc(-6 * (var(--rw) + 14px) - var(--rw) / 2), 0, 0); } }
-@media (max-width: 720px) { .draw { --rw: 124px; margin: 0 -16px; border-radius: 0; border-left: 0; border-right: 0; padding: 26px 0; } .draw-r h2 { font-size: 1.45rem; } .cgrid.draw-l { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; } }
+@media (max-width: 720px) { .draw { --rw: 124px; margin: 0 -16px; border-radius: 0; border-left: 0; border-right: 0; padding: 26px 0; } .draw-r h2 { font-size: 1.45rem; } .cgrid.draw-l { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 10px; } }
 @media (max-width: 720px) { .draw-r { min-height: 210px; } .draw-c > p { display: none; } }
 
 /* ---------- combina com a gente ---------- */
@@ -1428,3 +1431,8 @@ a.t4-slot:hover { border-color: var(--accent); color: var(--accent-2); }
 .gs-fit i { font-style: normal; }
 .fitm-f { padding: 14px 0 0; margin: 0; }
 @media (max-width: 720px) { .gscores:has(> :nth-child(4)) { flex-wrap: wrap; } .gscores:has(> :nth-child(4)) > * { flex: 1 1 42%; } }
+.dgs { display: flex; flex-wrap: wrap; gap: 28px 36px; }
+.dgs .dg { flex: none; width: min(100%, max(270px, calc(var(--n) * 122px - 14px))); }
+@media (max-width: 720px) { .dgs .dg { width: 100%; } }
+.dg .psec-h h2 { white-space: nowrap; }
+@media (min-width: 721px) { .dgs .cgrid.draw-l { grid-template-columns: repeat(auto-fill, 108px); } }
