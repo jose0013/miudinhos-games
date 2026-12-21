@@ -3,11 +3,11 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261222e";
-import { createStore } from "./store.js?v=20261222e";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222e";
-import { ICON, EMOJI } from "./icons.js?v=20261222e";
-import * as Taste from "./taste.js?v=20261222e";
+import { CONFIG } from "./config.js?v=20261222f";
+import { createStore } from "./store.js?v=20261222f";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222f";
+import { ICON, EMOJI } from "./icons.js?v=20261222f";
+import * as Taste from "./taste.js?v=20261222f";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -739,24 +739,29 @@ function renderJoin(suggestedName) {
 
 /* ============================ menu e topo ============================ */
 const NAV_EU = [["me", "Perfil", "user"], ["", "Painel", "home"], ["meus", "Jogos", "pad"], ["eu/stats", "Estatísticas", "chart"], ["metas", "Metas", "target"], ["eu/retro", "Retrospectiva", "spark"]];
-const NAV_GRUPO = [["grupo", "Painel", "users"], ["jogos", "Jogos", "grid"], ["rankings", "Rankings", "trophy"], ["stats", "Estatísticas", "chart"], ["desejos", "Quero comprar", "cart"], ["sorteio", "Roleta", "dice"], ["listas", "Listas", "list"], ["metas/grupo", "Metas", "target"], ["desafios", "Conquistas", "medal"], ["retro", "Retrospectiva", "spark"]];
-const AREAS = [["eu", "Eu", "me"], ["grupo", "Grupo", "grupo"], ["feed", "Feed", "feed"], ["amigos", "Amigos", "amigos"]];
+const NAV_GRUPO = [["grupo", "Painel", "users"], ["feed", "Feed", "feed"], ["jogos", "Jogos", "grid"], ["rankings", "Rankings", "trophy"], ["stats", "Estatísticas", "chart"], ["desejos", "Quero comprar", "cart"], ["sorteio", "Roleta", "dice"], ["listas", "Listas", "list"], ["metas/grupo", "Metas", "target"], ["desafios", "Conquistas", "medal"], ["retro", "Retrospectiva", "spark"]];
 const MOBILE_NAV = [["", "Eu", "home"], ["grupo", "Grupo", "users"], ["feed", "Feed", "feed"], ["amigos", "Amigos", "user"], ["mais", "Mais", "menu"]];
 const navLink = ([h, l, i], cls) => `<a href="#/${h}" data-nav="${h}" class="nav-a ${cls}">${icon(i)}<span>${l}</span></a>`;
 
 function renderShell() {
   document.body.classList.add("app");
   $top.innerHTML = `
-    <header class="top"><div class="top-in">
+    <aside class="side">
       <a href="#/me" class="brand" title="Meu perfil">${MARK}${brandName()}</a>
-      <nav class="areas" aria-label="Áreas">${AREAS.map(([k, l, h]) => `<a href="#/${h}" data-area="${k}" class="area a-${k}">${l}</a>`).join("")}</nav>
+      <nav class="nav" aria-label="Páginas">
+        <h2>Eu</h2>${NAV_EU.map((n) => navLink(n, "n-eu")).join("")}
+        <h2>Grupo</h2>${NAV_GRUPO.map((n) => navLink(n, "n-grupo")).join("")}
+        <h2><a href="#/amigos" data-nav="amigos">Amigos</a></h2><div id="nav-friends"></div>
+      </nav>
+    </aside>
+    <header class="top"><div class="top-in">
+      <a href="#/me" class="brand top-brand" title="Meu perfil">${MARK}</a>
       <div class="search"><span class="search-i">${icon("search")}</span><input id="gsearch" type="search" placeholder="Buscar jogos" autocomplete="off" aria-label="Buscar jogos e amigos"><div id="gresults" class="float" hidden></div></div>
       <div class="top-r">
         <button class="btn sm primary top-add" data-action="open-add" title="Adicionar jogo" aria-label="Adicionar jogo">${icon("plus")}<span>Adicionar jogo</span></button>
         <div class="bell"><button class="ibtn" data-action="bell" aria-label="Notificações">${icon("bell")}<span id="bell-n" class="bell-n" hidden></span></button><div id="bell-box" class="float bell-box" hidden></div></div>
         <a href="#/membro/${S.me.id}" class="top-me" id="top-me" aria-label="Meu perfil"></a>
       </div></div></header>
-    <div class="sub" id="sub"><div class="sub-in"><nav id="sub-nav" aria-label="Páginas"></nav><div id="sub-live"></div></div></div>
     ${store.mode === "demo" ? `<div class="demo-bar">Modo demonstração · dados salvos só neste navegador · <button class="linkbtn" data-action="reset-demo">restaurar exemplo</button></div>` : ""}
     <nav class="bnav">${MOBILE_NAV.map((n) => navLink(n, "")).join("")}</nav>`;
   store.trackPresence?.(S.me.id, () => {}); // só para o aviso "mudou" entre abas abertas
@@ -764,20 +769,9 @@ function renderShell() {
 function updateShell() {
   if (!S.me) return;
   const tm = document.getElementById("top-me"); if (tm) tm.innerHTML = avatar(S.me, "md");
-  const lv = document.getElementById("sub-live");
-  if (lv) lv.innerHTML = S.members.filter((m) => m.id !== S.me.id).map((m) => [m, nowList(m.id)[0]]).filter(([, x]) => x?.live).slice(0, 2).map(([m, x]) => `<a href="#/membro/${m.id}" class="lv">${avatar(m, "xs")}<span><b>${esc(m.name)}</b> jogando ${esc(x.name)}</span></a>`).join("");
-  updateSub();
+  const fr = document.getElementById("nav-friends"), others = S.members.filter((m) => m.id !== S.me.id), key = location.hash.slice(2);
+  if (fr) fr.innerHTML = others.length ? others.map((m) => { const x = nowList(m.id)[0]; return `<a href="#/membro/${m.id}" data-nav="membro/${m.id}" class="nav-f ${key === `membro/${m.id}` ? "active" : ""}">${avatar(m, "sm")}<span><b>${esc(m.name)}</b>${x ? `<small class="${x.live ? "live" : ""}">${x.live ? "Jogando " : x.steam ? "Jogou " : ""}${esc(x.name)}</small>` : ""}</span></a>`; }).join("") : `<span class="nav-empty">Chame a galera com o código de convite.</span>`;
   updateBell();
-}
-
-// segunda faixa do topo: as páginas da área em que você está
-function updateSub() {
-  const nav = document.getElementById("sub-nav"); if (!nav || !S.me) return;
-  const [view = "", id = ""] = location.hash.slice(2).split("/"), area = view === "feed" || view === "notificacoes" ? "feed" : ["amigos", "membro", "comparar"].includes(view) && !(view === "membro" && id === S.me.id) ? "amigos" : (["", "me", "eu", "meus", "perfil", "membro"].includes(view) || (view === "metas" && id !== "grupo")) ? "eu" : "grupo";
-  document.querySelectorAll("[data-area]").forEach((a) => a.classList.toggle("on", a.dataset.area === area));
-  const link = (h, l, inner = "") => `<a href="#/${h}" data-nav="${h}" class="sn">${inner}${l}</a>`;
-  document.getElementById("sub").className = `sub s-${area}`;
-  nav.innerHTML = area === "eu" ? NAV_EU.map(([h, l]) => link(h, l)).join("") : area === "amigos" ? link("amigos", "Todos") + S.members.filter((m) => m.id !== S.me.id).map((m) => link(`membro/${m.id}`, esc(m.name), avatar(m, "xs"))).join("") : area === "feed" ? link("feed", "Atividade") + link("notificacoes", "Notificações") : NAV_GRUPO.map(([h, l]) => link(h, l)).join("");
 }
 
 /* ============================ rotas ============================ */
@@ -797,7 +791,6 @@ function render() {
     biblioteca: () => viewGroupGames(), backlog: viewWishlist, membros: viewFriends,
   };
   const key = view === "metas" ? (id === "grupo" ? "metas/grupo" : "metas") : view === "eu" ? `eu/${id || ""}` : view === "membro" ? (id === S.me.id ? "me" : `membro/${id}`) : ({ biblioteca: "jogos", backlog: "desejos", membros: "amigos", comparar: "amigos", perfil: "me" }[view] ?? view);
-  updateSub();
   document.querySelectorAll("[data-nav]").forEach((a) => {
     const n = a.dataset.nav;
     a.classList.toggle("active", n === key || (a.closest(".bnav") && ((n === "grupo" && key !== "feed" && NAV_GRUPO.some(([h]) => h === key)) || (n === "" && (key === "" || key === "me" || key === "metas" || key.startsWith("eu/") || key === "meus")) || (n === "amigos" && key.startsWith("membro/")))));
@@ -817,7 +810,7 @@ const footer = () => `<footer class="foot"><div class="foot-in"><div class="foot
   <p class="foot-l">${hasRawg() ? `Dados e imagens de jogos: <a href="https://rawg.io" target="_blank" rel="noopener">RAWG</a> e Steam. ` : ""}Nomes, marcas e artes pertencem aos seus donos. Site de fãs, sem ligação com a Valve.</p></footer>`;
 function viewMore() {
   const sec = (t, l) => `<h2 class="menu-t">${t}</h2><div class="menu-list">${l.map(([h, n, i]) => `<a href="#/${h}">${icon(i)}<span>${n}</span>${icon("chev")}</a>`).join("")}</div>`;
-  return `${pageHead("", "Menu", "", installBtn())}${sec("Eu", NAV_EU)}${sec("Grupo", NAV_GRUPO)}${sec("Conta", [["notificacoes", "Notificações", "bell"], ["perfil", "Editar perfil e Steam", "gear"]])}`;
+  return `${pageHead("", "Menu", "", installBtn())}${sec("Eu", NAV_EU)}${sec("Grupo", NAV_GRUPO.filter(([h]) => h !== "feed"))}${sec("Conta", [["notificacoes", "Notificações", "bell"], ["perfil", "Editar perfil e Steam", "gear"]])}`;
 }
 
 /* ============================ busca do topo ============================ */
