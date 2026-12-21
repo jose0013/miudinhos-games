@@ -3,9 +3,9 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261221l";
-import { createStore } from "./store.js?v=20261221l";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261221l";
+import { CONFIG } from "./config.js?v=20261221m";
+import { createStore } from "./store.js?v=20261221m";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261221m";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -635,12 +635,19 @@ async function syncAchievements(force = false) {
   return rows.length;
 }
 // atualiza sozinho as horas da Steam (no máximo 1 vez a cada 12 horas)
-async function autoSteamSync() {
+async function autoSteamSync(force = false) {
   if (store.mode !== "supabase" || !S.me?.steam_id) return;
   const key = `miudinhos-steam-sync-${S.me.id}`;
-  try { if (Date.now() - +(localStorage.getItem(key) || 0) < 3600e3) return; localStorage.setItem(key, String(Date.now())); } catch { return; }
+  try { if (!force && Date.now() - +(localStorage.getItem(key) || 0) < 3600e3) return; localStorage.setItem(key, String(Date.now())); } catch { if (!force) return; }
   try {
     const res = await store.steam("library", { profile: `https://steamcommunity.com/profiles/${S.me.steam_id}` });
+    // jogos das últimas 2 semanas que não são da conta (ex.: emprestados da Família Steam) também entram, com as horas
+    let fam = [];
+    try {
+      const soc = await store.steam("social", { steamids: [S.me.steam_id] }), own = new Set(res.games.map((g) => g.appid));
+      fam = (soc.players?.[S.me.steam_id]?.recent || []).filter((r) => !own.has(r.appid)).map((r) => ({ appid: r.appid, name: r.name, playtime: r.total || r.two_weeks || 0, last_played: new Date().toISOString() }));
+      res.games.push(...fam);
+    } catch (e) { console.warn("Steam recentes:", e.message); }
     await store.saveLibrary(res.games);
     let n = 0;
     for (const l of res.games) {
@@ -655,8 +662,9 @@ async function autoSteamSync() {
       try { const g = await findOrCreateSteamGame(l.appid, l.name); if (!myEntry(g.id)) { await store.saveEntry(g.id, { hours: Math.round(l.playtime / 6) / 10, status: "jogando", started_on: todayISO() }); a++; } } catch (e) { console.warn("Steam:", l.name, e.message); }
     }
     await softRefresh();
-    if (n || a) toast([a ? `${a} ${a === 1 ? "jogo novo da Steam entrou" : "jogos novos da Steam entraram"} em Meus jogos como Jogando` : "", n ? `horas atualizadas em ${n} ${n === 1 ? "jogo" : "jogos"}` : ""].filter(Boolean).join(" · ").replace(/^./, (c) => c.toUpperCase()) + ".");
-  } catch (e) { console.warn("Atualizar Steam:", e.message); }
+    if (force) toast(`Steam atualizada. ${fam.length ? `${fam.length} ${fam.length === 1 ? "jogo de fora da sua conta (Família Steam)" : "jogos de fora da sua conta (Família Steam)"} das últimas 2 semanas: ${fam.map((f) => cleanName(f.name)).join(", ")}.` : "A Steam não mostrou nenhum jogo da Família Steam nas suas últimas 2 semanas."}${a ? ` ${a} entraram em Meus jogos.` : ""}${n ? ` Horas atualizadas em ${n}.` : ""}`);
+    else if (n || a) toast([a ? `${a} ${a === 1 ? "jogo novo da Steam entrou" : "jogos novos da Steam entraram"} em Meus jogos como Jogando` : "", n ? `horas atualizadas em ${n} ${n === 1 ? "jogo" : "jogos"}` : ""].filter(Boolean).join(" · ").replace(/^./, (c) => c.toUpperCase()) + ".");
+  } catch (e) { console.warn("Atualizar Steam:", e.message); if (force) toast("Erro ao atualizar a Steam: " + e.message); }
 }
 async function refresh() {
   const data = await store.loadAll();
@@ -1638,7 +1646,7 @@ function steamSection(m) {
   if (!lib.length) return empty(isMe ? "Importe sua biblioteca da Steam para ver seus jogos e horas aqui." : "Não importou a Steam.", isMe && store.mode === "supabase" ? `<a class="btn primary" href="#/perfil">${icon("steam")} Importar Steam</a>` : "");
   const shown = ui.libAll ? lib : lib.slice(0, 24);
   return `<p class="note">${icon("steam")} ${lib.length} jogos · ${lib.filter((l) => l.playtime > 0).length} jogados · ${fmtH(sum(lib.map((l) => l.playtime)) / 60)}. A biblioteca da Steam é só do perfil e não entra nos dados do grupo.</p>
-    ${isMe ? `<div class="row-a"><button class="btn primary sm" data-action="sync-steam">${icon("steam")} Trazer jogados para Meus jogos</button></div>` : ""}
+    ${isMe ? `<div class="row-a"><button class="btn primary sm" data-action="sync-steam">${icon("steam")} Trazer jogados para Meus jogos</button><button class="btn sm" data-action="steam-refresh">Atualizar agora</button></div>` : ""}
     <div class="cgrid">${shown.map((l) => { const g = steamGame(l.appid); const fake = { title: l.name, cover_url: steamImg(l.appid), background_url: steamImg(l.appid, "header") };
       return `<article class="ccard">${g ? cover(g, "", { inner: `<span class="cv-tag"><span class="pill">${l.playtime ? fmtH(l.playtime / 60) : "nunca jogado"}</span></span>` }) : cover(fake, "", { link: false, inner: `<span class="cv-tag"><span class="pill">${l.playtime ? fmtH(l.playtime / 60) : "nunca jogado"}</span></span>` })}
         ${g ? `<a href="#/jogo/${g.id}" class="cc-t">${esc(l.name)}</a>` : `<span class="cc-t">${esc(l.name)}</span>`}
@@ -2266,6 +2274,7 @@ document.addEventListener("click", async (ev) => {
     case "want": { const e = myEntry(id); return act(() => store.saveEntry(id, { ...(e || {}), status: el.dataset.s || null }), el.dataset.s ? `Adicionado: ${STATUS[el.dataset.s].label}` : "Tirado da sua lista"); }
     case "import-steam": return importSteam(el);
     case "sync-steam": return syncSteamToLibrary();
+    case "steam-refresh": el.disabled = true; el.textContent = "Atualizando…"; await autoSteamSync(true); return render();
     case "sync-ach": {
       el.disabled = true; el.textContent = "Buscando conquistas…";
       try { const n = await syncAchievements(true); toast(n ? `Conquistas atualizadas em ${n} ${n === 1 ? "jogo" : "jogos"}.` : S.hasAchievements ? "Nenhum jogo com conquistas encontrado. O perfil da Steam está público?" : "Falta rodar a atualização 11 no Supabase."); }
