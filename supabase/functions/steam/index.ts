@@ -28,6 +28,7 @@ Deno.serve(async (req) => {
     if (body.action === "details") return json(await details(Number(body.appid)));
     if (body.action === "social") return json(await social(body.steamids));
     if (body.action === "achievements") return json(await achievements(String(body.steamid ?? ""), body.appids));
+    if (body.action === "wishlist") return json(await wishlist(String(body.steamid ?? "")));
     return json({ error: "Ação desconhecida." }, 400);
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : String(e) }, 400);
@@ -169,4 +170,27 @@ async function social(steamids: unknown) {
       : [];
   }));
   return { players: byId };
+}
+
+/* ---------- lista de desejos de uma pessoa (só leitura: a Steam não deixa sites mudarem) ---------- */
+async function wishlist(steamid: string) {
+  if (!/^\d{17}$/.test(steamid)) throw new Error("Perfil da Steam inválido.");
+  const d = await fetch(`https://api.steampowered.com/IWishlistService/GetWishlist/v1/?key=${KEY()}&steamid=${steamid}`).then((r) => r.json()).catch(() => null);
+  if (!d?.response) throw new Error("A Steam não respondeu. Tente de novo daqui a pouco.");
+  // prioridade 0 = sem ordem definida: vai para o fim
+  const list: { appid: number; priority?: number; date_added?: number }[] = (d.response.items ?? []).slice(0, 2000);
+  list.sort((a, b) => (a.priority || 1e9) - (b.priority || 1e9) || (b.date_added ?? 0) - (a.date_added ?? 0));
+  const info = new Map<number, { name: string; img: string }>();
+  for (let i = 0; i < list.length; i += 50) {
+    const input = { ids: list.slice(i, i + 50).map((x) => ({ appid: x.appid })), context: { language: "english", country_code: "BR" }, data_request: { include_assets: true } };
+    const r = await fetch(`https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=${encodeURIComponent(JSON.stringify(input))}`).then((x) => x.json()).catch(() => null);
+    for (const it of r?.response?.store_items ?? []) {
+      if (it.success !== 1 || it.type !== 0 || !it.name) continue; // só jogos: DLC, trilha sonora e pacotes ficam de fora
+      const a = it.assets;
+      info.set(it.appid, { name: it.name, img: a?.asset_url_format && a?.library_capsule && !/portrait\.png/.test(a.library_capsule) ? `https://shared.akamai.steamstatic.com/store_item_assets/${a.asset_url_format.replace("${FILENAME}", a.library_capsule)}` : "" });
+    }
+  }
+  return {
+    items: list.map((x) => ({ appid: x.appid, name: info.get(x.appid)?.name ?? null, img: info.get(x.appid)?.img ?? "", added: x.date_added ? new Date(x.date_added * 1000).toISOString() : null })),
+  };
 }

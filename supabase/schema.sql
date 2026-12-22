@@ -453,5 +453,10 @@ alter table goal_members add column if not exists progress int not null default 
 alter table goal_members drop constraint if exists goal_members_progress_check;
 alter table goal_members add constraint goal_members_progress_check check (progress between 0 and 100000);
 
+-- lista de desejos da Steam já trazida para o site (números dos jogos, na ordem da Steam)
+alter table members add column if not exists steam_wish jsonb;
+alter table members drop constraint if exists members_steam_wish_size;
+alter table members add constraint members_steam_wish_size check (steam_wish is null or (jsonb_typeof(steam_wish) = 'array' and length(steam_wish::text) <= 60000));
+
 -- avisa a API do Supabase sobre as mudanças
 notify pgrst, 'reload schema';

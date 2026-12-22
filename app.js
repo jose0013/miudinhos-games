@@ -3,11 +3,11 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261222t";
-import { createStore } from "./store.js?v=20261222t";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222t";
-import { ICON, EMOJI } from "./icons.js?v=20261222t";
-import * as Taste from "./taste.js?v=20261222t";
+import { CONFIG } from "./config.js?v=20261222u";
+import { createStore } from "./store.js?v=20261222u";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222u";
+import { ICON, EMOJI } from "./icons.js?v=20261222u";
+import * as Taste from "./taste.js?v=20261222u";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -41,7 +41,7 @@ const ui = {
   rankYear: "", myRankYear: "", statsYear: "", chTab: "conquistas", chWho: "",
   q: "", genre: "", platform: "", sort: "nota", libLimit: 48, feedTab: "", feedLimit: 20, openThreads: new Set(), reactPick: null,
   rankTab: "jogos", rankCat: "", rankGenre: "", rankLimit: 50, profTab: "geral", gameTab: "geral", listTab: "desejados",
-  year: String(new Date().getFullYear()), range: "12", cmpA: null, cmpB: null, addAs: "", draft: null, descOpen: false, libAll: false,
+  year: String(new Date().getFullYear()), range: "12", cmpA: null, cmpB: null, addAs: "", draft: null, descOpen: false, libAll: false, buyF: "", buySort: "recente", buyMax: 0, wishMax: 30,
   drawPeople: null, coop: false, drawMode: "", drawOut: new Set(), drawWon: null, drawIdle: null, spinning: false, drawMute: (() => { try { return !!localStorage.getItem("miudinhos-roleta-mudo"); } catch { return false; } })(),
 };
 const $top = document.getElementById("top");
@@ -346,7 +346,7 @@ function priceHtml(p) {
 async function loadPendingPrices() {
   if (priceBusy || !pricePending.size) return;
   const ids = [...pricePending]; pricePending.clear(); priceBusy = true;
-  try { const { prices } = await store.steam("prices", { appids: ids }); ids.forEach((id) => { priceCache[id] = { t: Date.now(), p: prices?.[id] || { none: true } }; }); }
+  try { const prices = {}; for (let i = 0; i < ids.length; i += 120) Object.assign(prices, (await store.steam("prices", { appids: ids.slice(i, i + 120) })).prices); ids.forEach((id) => { priceCache[id] = { t: Date.now(), p: prices?.[id] || { none: true } }; }); }
   catch { ids.forEach((id) => { priceCache[id] = { t: Date.now(), p: { err: true } }; }); }
   priceBusy = false; render(); updateBell();
 }
@@ -598,7 +598,7 @@ async function start() {
   queueWishPrices(); loadPendingPrices();
   setTimeout(() => needTaste(S.members.map((m) => m.id)), 2500);
   loadSocial(); setInterval(() => { if (document.visibilityState === "visible") loadSocial(); }, 180e3);
-  autoSteamSync().then(() => syncAchievements()).catch((e) => console.warn("Conquistas:", e.message)).finally(() => syncEvents());
+  autoSteamSync().then(() => syncSteamWish().catch((e) => console.warn("Lista de desejos:", e.message))).then(() => syncAchievements()).catch((e) => console.warn("Conquistas:", e.message)).finally(() => syncEvents());
 }
 // conquistas da Steam: progresso de cada jogo jogado e platina automática ao chegar a 100%
 async function syncAchievements(force = false) {
@@ -1248,7 +1248,7 @@ function viewWishlist() {
   return `${pageHead("grupo", "Quero comprar", "A lista de desejos do grupo.", `<a class="btn" href="#/sorteio">${icon("dice")} Sortear o que jogar</a>`)}
     ${tabBar(LIST_TABS.map(([k, l, ic]) => ({ l, ic, on: tab === k, at: `data-action="list-tab" data-k="${k}"` })))}
     <div class="split">
-      <div class="split-main"><div class="wlist">${items.map(row).join("") || empty(tab === "promo" ? (store.mode === "supabase" ? "Nenhum jogo da lista em promoção na Steam agora." : "Os preços da Steam aparecem no site online.") : tab === "combina" && S.members.some((m) => entriesBy(m.id).some(wants)) ? `O site ainda não conhece o gosto de vocês. Cada um precisa de ${FIT_MIN} jogos avaliados ou bem jogados.` : "A lista está vazia. Marque jogos como “Quero comprar” ou “Quero jogar”.")}</div></div>
+      <div class="split-main"><div class="wlist">${items.slice(0, ui.wishMax).map(row).join("") || empty(tab === "promo" ? (store.mode === "supabase" ? "Nenhum jogo da lista em promoção na Steam agora." : "Os preços da Steam aparecem no site online.") : tab === "combina" && S.members.some((m) => entriesBy(m.id).some(wants)) ? `O site ainda não conhece o gosto de vocês. Cada um precisa de ${FIT_MIN} jogos avaliados ou bem jogados.` : "A lista está vazia. Marque jogos como “Quero comprar” ou “Quero jogar”.")}</div>${items.length > ui.wishMax ? `<div class="more"><button class="btn" data-action="wish-more">Mostrar mais (${items.length - ui.wishMax})</button></div>` : ""}</div>
       <aside class="split-side">${card("Gêneros mais desejados", hbars(Object.entries(hype).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v], i) => ({ label: esc(k), v, c: CHART[i] }))), { ico: "spark", cls: "compact" })}</aside>
     </div>`;
 }
@@ -1914,9 +1914,10 @@ function libraryNumbers(uid) {
     ${best.length >= 3 ? `<div class="lb-g ${worst.length ? "" : "one"}"><section><h3>Valeram cada centavo</h3><div class="rows">${best.map(row).join("")}</div></section>${worst.length ? `<section><h3>Saíram caros até agora</h3><div class="rows">${worst.map(row).join("")}</div></section>` : ""}</div><p class="muted small">Pelo preço cheio de hoje na Steam, não pelo que foi pago. Só jogos com 1 hora ou mais.</p>` : ""}`);
 }
 
-const PROF_IC = { geral: "user", diario: "calendar", jogos: "pad", reviews: "chat", plat: "trophy", conquistas: "medal", steam: "steam" };
-const PROF_TABS = [["geral", "Visão geral"], ["diario", "Diário"], ["jogos", "Jogos"], ["reviews", "Reviews"], ["plat", "Platinas"], ["conquistas", "Conquistas"], ["steam", "Steam"]];
-const PROF_ST = [["", "Todos"], ["jogando", "Jogando"], ["zerado", "Zerados"], ["pausado", "Pausados"], ["largado", "Abandonados"], ["avaliados", "Avaliados"], ["quero", "Lista de desejos"]];
+const PROF_IC = { geral: "user", diario: "calendar", jogos: "pad", reviews: "chat", plat: "trophy", conquistas: "medal", comprar: "cart" };
+const PROF_TABS = [["geral", "Visão geral"], ["diario", "Diário"], ["jogos", "Jogos"], ["reviews", "Reviews"], ["plat", "Platinas"], ["conquistas", "Conquistas"], ["comprar", "Quero comprar"]];
+const PROF_ST = [["", "Todos"], ["jogando", "Jogando"], ["zerado", "Zerados"], ["pausado", "Pausados"], ["largado", "Abandonados"], ["avaliados", "Avaliados"], ["quero", "Quero jogar"], ["steam", "Biblioteca da Steam"]];
+const BUY_SORT = [["recente", "Mais recentes"], ["steam", "Ordem da Steam"], ["preco", "Menor preço"], ["nome", "Nome"]];
 const PROF_SORT = [["recente", "Mais recentes"], ["nota", "Maior nota"], ["horas", "Mais horas"], ["nome", "Nome"]];
 const reviewItem = (e) => { const g = gameById(e.game_id); return g ? `<article class="review">${cover(g, "c-sm")}<div class="review-b"><a href="#/jogo/${g.id}" class="review-t">${esc(g.title)}</a><div class="review-s">${isRated(e) ? score(+e.rating) : ""}${catChips(e)}<small class="muted">${ago(e.updated_at)}</small></div>${reviewHtml(e)}</div></article>` : ""; };
 function viewMember(id) {
@@ -1927,27 +1928,27 @@ function viewMember(id) {
   const platforms = (m.platforms || "").split(",").map((x) => x.trim()).filter(Boolean);
   const favs = es.filter((e) => e.favorite).sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0)).map((e) => gameById(e.game_id)).filter(Boolean);
   const revs = es.filter((e) => (e.review || "").trim()).sort(byDate("updated_at"));
-  const count = { diario: diaryOf(m.id).length, jogos: es.filter((e) => !WISH.includes(e.status)).length, reviews: revs.length, plat: pl.length, conquistas: ach.filter((a) => a.ok).length, steam: libOf(m.id).length };
-  const tabs = PROF_TABS.filter(([k]) => (k !== "steam" || count.steam || isMe) && (k !== "plat" || count.plat));
+  const count = { diario: diaryOf(m.id).length, jogos: es.filter((e) => !WISH.includes(e.status)).length, reviews: revs.length, plat: pl.length, conquistas: ach.filter((a) => a.ok).length, comprar: es.filter((e) => e.status === "comprar").length };
+  const tabs = PROF_TABS.filter(([k]) => (k !== "comprar" || count.comprar || isMe) && (k !== "plat" || count.plat));
   const tab = tabs.some(([k]) => k === ui.profTab) ? ui.profTab : "geral";
   const when = (e) => String(e.finished_on || e.updated_at || "");
   const games = (list, val) => (list.length ? `<div class="cgrid">${list.map((e) => { const g = gameById(e.game_id); return g ? coverCard(g, val(e, g)) : ""; }).join("")}</div>` : empty("Nada aqui ainda."));
   const gameSub = (e) => [e.finished_on && e.status === "zerado" ? fmtDate(e.finished_on) : "", e.hours ? `${hrs(e.hours)}` : ""].filter(Boolean).join(" · ") || (isRated(e) || WISH.includes(e.status) ? "" : "sem nota");
   let body;
   if (tab === "jogos") {
-    const st = PROF_ST.some(([k]) => k === ui.profSt) ? ui.profSt : "", so = PROF_SORT.some(([k]) => k === ui.profSort) ? ui.profSort : "recente";
-    const nOf = (k) => (k === "" ? es.filter((e) => !WISH.includes(e.status)).length : k === "avaliados" ? rs.length : k === "quero" ? es.filter(wants).length : es.filter((e) => e.status === k).length);
-    let l = st === "" ? es.filter((e) => !WISH.includes(e.status)) : st === "avaliados" ? rs : st === "quero" ? es.filter(wants) : es.filter((e) => e.status === st);
+    const libN = libOf(m.id).length, st = PROF_ST.some(([k]) => k === ui.profSt) && (ui.profSt !== "steam" || libN || isMe) ? ui.profSt : "", so = PROF_SORT.some(([k]) => k === ui.profSort) ? ui.profSort : "recente";
+    const nOf = (k) => (k === "" ? es.filter((e) => !WISH.includes(e.status)).length : k === "avaliados" ? rs.length : k === "steam" ? libN : es.filter((e) => e.status === k).length);
+    let l = st === "" ? es.filter((e) => !WISH.includes(e.status)) : st === "avaliados" ? rs : es.filter((e) => e.status === st);
     const t = (e) => gameById(e.game_id)?.title || "";
     l = l.slice().sort(so === "nota" ? (a, b) => (b.rating ?? -1) - (a.rating ?? -1) : so === "horas" ? (a, b) => (+b.hours || 0) - (+a.hours || 0) : so === "nome" ? (a, b) => t(a).localeCompare(t(b), "pt-BR") : (a, b) => when(b).localeCompare(when(a)));
-    body = `<div class="dbar"><div class="chips">${PROF_ST.filter(([k]) => k === "" || nOf(k)).map(([k, lb]) => `<button class="chip ${st === k ? "on" : ""}" data-action="pick" data-k="profSt" data-id="${k}">${lb}<span class="tab-n">${nOf(k)}</span></button>`).join("")}</div>
-      <select class="sel-sm" data-change="profSort" aria-label="Ordenar">${PROF_SORT.map(([k, lb]) => `<option value="${k}" ${so === k ? "selected" : ""}>Ordenar: ${lb}</option>`).join("")}</select></div>
-      ${games(l, (e) => ({ value: e.rating, plat: isPlat(e), status: st === "" || st === "avaliados" || st === "quero" ? e.status : "", sub: gameSub(e) }))}`;
+    body = `<div class="dbar"><div class="chips">${PROF_ST.filter(([k]) => k === "" || nOf(k) || (k === "steam" && isMe)).map(([k, lb]) => `<button class="chip ${st === k ? "on" : ""}" data-action="pick" data-k="profSt" data-id="${k}">${k === "steam" ? icon("steam") : ""}${lb}<span class="tab-n">${nOf(k)}</span></button>`).join("")}</div>
+      ${st === "steam" ? "" : `<select class="sel-sm" data-change="profSort" aria-label="Ordenar">${PROF_SORT.map(([k, lb]) => `<option value="${k}" ${so === k ? "selected" : ""}>Ordenar: ${lb}</option>`).join("")}</select>`}</div>
+      ${st === "steam" ? steamSection(m) : games(l, (e) => ({ value: e.rating, plat: isPlat(e), status: st === "" || st === "avaliados" ? e.status : "", sub: gameSub(e) }))}`;
   } else if (tab === "plat") body = games(pl, (e) => ({ plat: true, value: e.rating, sub: [e.platinum_on ? fmtDate(e.platinum_on) : "", e.platinum_difficulty ? `dificuldade ${e.platinum_difficulty}/5` : ""].filter(Boolean).join(" · ") || "platinado" }));
   else if (tab === "diario") body = diaryView(m);
   else if (tab === "reviews") body = revs.length ? `<div class="reviews">${revs.map(reviewItem).join("")}</div>` : empty(isMe ? "Escreva uma review ao avaliar um jogo." : "Nenhuma review ainda.");
   else if (tab === "conquistas") body = achBoard(m.id);
-  else if (tab === "steam") body = steamSection(m);
+  else if (tab === "comprar") body = buySection(m);
   else {
     const recent = es.filter((e) => !WISH.includes(e.status)).sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || ""))).slice(0, 5);
     const gh = genreHours(es.filter(isPlayed));
@@ -2009,11 +2010,32 @@ function viewMember(id) {
     ${body}`;
 }
 
+// "Quero comprar" de uma pessoa: capas com o preço de hoje na Steam
+const steamLinked = (m) => Array.isArray(m.steam_wish);
+function buySection(m) {
+  const isMe = m.id === S.me.id, all = entriesBy(m.id).filter((e) => e.status === "comprar").map((e) => ({ e, g: gameById(e.game_id) })).filter((x) => x.g);
+  all.forEach((x) => { x.app = steamId(x.g); x.tag = priceTag(x.app); x.p = priceCache[x.app]?.p; });
+  const sale = all.filter((x) => x.p?.discount > 0), f = ui.buyF === "promo" && sale.length ? "promo" : "";
+  const sorts = BUY_SORT.filter(([k]) => (k !== "steam" || steamLinked(m)) && (k !== "preco" || all.some((x) => x.p?.final >= 0))), so = sorts.some(([k]) => k === ui.buySort) ? ui.buySort : "recente";
+  const pos = new Map((m.steam_wish || []).map((a, i) => [a, i])), at = (x) => pos.get(x.app) ?? 1e6, cost = (x) => (x.p?.final >= 0 ? x.p.final : 1e6), byName = (a, b) => a.g.title.localeCompare(b.g.title, "pt-BR");
+  const list = (f ? sale : all).slice().sort(so === "nome" ? byName : so === "steam" ? (a, b) => at(a) - at(b) || byName(a, b) : so === "preco" ? (a, b) => cost(a) - cost(b) || byName(a, b) : (a, b) => String(b.e.updated_at || "").localeCompare(String(a.e.updated_at || "")));
+  const max = +ui.buyMax || 42;
+  const link = !isMe || store.mode !== "supabase" ? "" : wishSteamBtn("sm");
+  if (!all.length) return empty(isMe ? "Nada em Quero comprar ainda. Marque na página de um jogo ou traga a sua lista de desejos da Steam." : "Nada em Quero comprar ainda.", link);
+  return `<div class="dbar"><div class="chips"><button class="chip ${f ? "" : "on"}" data-action="pick" data-k="buyF" data-id="">Todos<span class="tab-n">${all.length}</span></button>${sale.length ? `<button class="chip ${f ? "on" : ""}" data-action="pick" data-k="buyF" data-id="promo">Em promoção<span class="tab-n">${sale.length}</span></button>` : ""}</div>
+      <div class="buy-r">${link}<select class="sel-sm" data-change="buySort" aria-label="Ordenar">${sorts.map(([k, l]) => `<option value="${k}" ${so === k ? "selected" : ""}>Ordenar: ${l}</option>`).join("")}</select></div></div>
+    <div class="cgrid">${list.slice(0, max).map((x) => coverCard(x.g, { sub: x.tag || esc(year(x.g)) })).join("")}</div>
+    ${list.length > max ? `<div class="more"><button class="btn" data-action="pick" data-k="buyMax" data-id="${max + 42}">Mostrar mais (${list.length - max})</button></div>` : ""}`;
+}
+const wishSteamBtn = (cls = "") => (S.me.steam_id
+  ? `<button type="button" class="btn ${cls} ${steamLinked(S.me) ? "" : "primary"}" data-action="wish-steam">${icon("steam")} ${steamLinked(S.me) ? "Atualizar pela Steam" : "Ligar à lista da Steam"}</button>`
+  : `<a class="btn ${cls} primary" href="#/perfil" data-action="set-tab" data-k="steam">${icon("steam")} Ligar à lista da Steam</a>`);
+
 function steamSection(m) {
   const lib = libOf(m.id).slice().sort((a, b) => b.playtime - a.playtime), isMe = m.id === S.me.id;
-  if (!lib.length) return empty(isMe ? "Importe sua biblioteca da Steam para ver seus jogos e horas aqui." : "Não importou a Steam.", isMe && store.mode === "supabase" ? `<a class="btn primary" href="#/perfil">${icon("steam")} Importar Steam</a>` : "");
+  if (!lib.length) return empty(isMe ? "Importe sua biblioteca da Steam para ver seus jogos e horas aqui." : "Não importou a Steam.", isMe && store.mode === "supabase" ? `<a class="btn primary" href="#/perfil" data-action="set-tab" data-k="steam">${icon("steam")} Importar Steam</a>` : "");
   const shown = ui.libAll ? lib : lib.slice(0, 24);
-  return `<p class="note">${icon("steam")} ${lib.length} jogos · ${lib.filter((l) => l.playtime > 0).length} jogados · ${fmtH(sum(lib.map((l) => l.playtime)) / 60)}. A biblioteca da Steam é só do perfil e não entra nos dados do grupo.</p>
+  return `<p class="note">${icon("steam")} ${lib.length} jogos · ${lib.filter((l) => l.playtime > 0).length} jogados · ${fmtH(sum(lib.map((l) => l.playtime)) / 60)}. Ela aparece só no perfil e não entra nos dados do grupo.</p>
     ${isMe ? `<div class="row-a"><button class="btn primary sm" data-action="sync-steam">${icon("steam")} Trazer jogados para Meus jogos</button><button class="btn sm" data-action="steam-refresh">Atualizar agora</button></div>` : ""}
     <div class="cgrid">${shown.map((l) => { const g = steamGame(l.appid); const fake = { title: l.name, cover_url: steamImg(l.appid), background_url: steamImg(l.appid, "header") };
       return `<article class="ccard">${g ? cover(g, "", { inner: `<span class="cv-tag"><span class="pill">${l.playtime ? fmtH(l.playtime / 60) : "nunca jogado"}</span></span>` }) : cover(fake, "", { link: false, inner: `<span class="cv-tag"><span class="pill">${l.playtime ? fmtH(l.playtime / 60) : "nunca jogado"}</span></span>` })}
@@ -2293,7 +2315,7 @@ function viewEditProfile() {
       <h3 class="set-h">Seus títulos <small>${Object.keys(own).length}</small></h3>${Object.keys(own).length ? `<div class="tcs">${[...crowns, ...earned].filter((t) => own[t.id]).map(tcard).join("")}</div>` : empty("Você ainda não tem títulos. Veja abaixo como ganhar.")}
       <h3 class="set-h">Para conquistar</h3><div class="tcs">${[...crowns, ...earned].filter((t) => !own[t.id]).map(tcard).join("")}</div>`;
   } else if (tab === "steam") {
-    body = `<div class="set-block">${steamImportBlock("steam-profile")}</div>`;
+    body = `<div class="set-block">${steamImportBlock("steam-profile")}</div>${store.mode === "supabase" && S.me.steam_id ? frow("Lista de desejos", steamLinked(S.me) ? "Ligada. O que você adiciona ou tira na Steam muda sozinho em Quero comprar." : "Traz a sua lista de desejos da Steam para Quero comprar e mantém as duas em dia.", wishSteamBtn()) : ""}`;
   } else {
     body = `${frow("Aplicativo", "Instale o site como app no celular.", installBtn() || `<span class="muted small">Já está instalado.</span>`)}
       ${frow("Sessão", store.mode === "demo" ? "Modo demonstração." : "Sair desta conta neste aparelho.", `<button class="btn" data-action="logout">${store.mode === "demo" ? "Trocar de pessoa" : "Sair da conta"}</button>`)}`;
@@ -2311,15 +2333,18 @@ const steamImportBlock = (inputId) => store.mode !== "supabase" ? `<p class="mut
 /* ============================ Steam ============================ */
 const cleanName = (t) => t.replace(/[™®©]/g, "").trim();
 const normName = (t) => cleanName(t).toLowerCase().replace(/[^a-z0-9]/g, "");
-async function findOrCreateSteamGame(appid, name) {
+// jogos novos podem não ter a capa no endereço clássico da Steam
+const imgLoads = (src) => new Promise((done) => { const i = new Image(); i.onload = () => done(true); i.onerror = () => done(false); setTimeout(() => done(true), 6000); i.src = src; });
+async function findOrCreateSteamGame(appid, name, { exact = false, img = "" } = {}) {
   let g = steamGame(appid);
   if (g) return g;
   let hit = null;
-  if (hasRawg()) { const res = await searchGames(cleanName(name)); hit = res.find((r) => normName(r.title) === normName(name)) || res.find((r) => normName(r.title).startsWith(normName(name)) || normName(name).startsWith(normName(r.title))) || null; }
-  g = hit && S.games.find((x) => x.rawg_id === hit.rawg_id);
-  if (g) return g;
+  if (hasRawg()) { const res = await searchGames(cleanName(name)); hit = res.find((r) => normName(r.title) === normName(name)) || (exact ? null : res.find((r) => normName(r.title).startsWith(normName(name)) || normName(name).startsWith(normName(r.title)))) || null; }
+  g = (hit && S.games.find((x) => x.rawg_id === hit.rawg_id)) || (exact && S.games.find((x) => !steamId(x) && normName(x.title) === normName(name)));
+  // já estava no site sem o número da Steam: completa, para ter preço e não duplicar
+  if (g) { if (exact && !steamId(g)) { await store.updateGame(g.id, { steam_appid: appid }); g.steam_appid = appid; } return g; }
   g = await store.addGame({
-    title: cleanName(name), steam_appid: appid, rawg_id: hit?.rawg_id ?? null, cover_url: steamImg(appid), background_url: hit?.image || steamImg(appid, "library_hero"),
+    title: cleanName(name), steam_appid: appid, rawg_id: hit?.rawg_id ?? null, cover_url: img && !(await imgLoads(steamImg(appid))) ? img : steamImg(appid), background_url: hit?.image || steamImg(appid, "library_hero"),
     released: hit?.released || null, metacritic: hit?.metacritic || null, genre: (hit?.genres || []).join(", "), platform: (hit?.platforms || ["PC"]).join(", "),
   });
   S.games.push({ ...g, screenshots: [], stores: [] });
@@ -2377,6 +2402,52 @@ async function syncSteamToLibrary() {
   }
   closeModal(); await refresh();
   toast(`Pronto! ${done} jogos em Meus jogos. Dê nota para eles entrarem nos dados do grupo.`);
+}
+
+// Lista de desejos da Steam → "Quero comprar". A Steam só deixa ler, então o caminho é um só: de lá para cá.
+// members.steam_wish guarda o que já foi trazido (na ordem da Steam). Assim, quem a pessoa tira do site não volta,
+// e o que sai da lista da Steam sai daqui também (ou vira "Quero jogar", se foi comprado).
+async function syncSteamWish(manual = false) {
+  if (store.mode !== "supabase" || !S.me?.steam_id || (!manual && !steamLinked(S.me))) return;
+  if (!("steam_wish" in S.me)) { toast("Falta rodar a atualização 16 no Supabase."); return; }
+  const key = `miudinhos-wish-sync-${S.me.id}`;
+  try { if (!manual && Date.now() - +(localStorage.getItem(key) || 0) < 3600e3) return; localStorage.setItem(key, String(Date.now())); } catch { if (!manual) return; }
+  const { items = [] } = await store.steam("wishlist", { steamid: S.me.steam_id });
+  // vazia pode ser "privada": nunca apaga nada por causa disso
+  if (!items.length) { if (manual) toast("A Steam não mostrou nenhum jogo. A lista está vazia ou o seu perfil está privado."); return; }
+  const last = S.me.steam_wish || [], now = new Set(items.map((x) => x.appid)), done = new Set(last.filter((a) => now.has(a)));
+  const novos = items.filter((x) => x.name && !done.has(x.appid)).slice(0, manual ? 300 : 10), foi = last.filter((a) => !now.has(a));
+  if (manual && novos.length) $modal.innerHTML = `<div class="modal-bg"></div><div class="modal sm" role="dialog" aria-modal="true"><div class="modal-b">
+    <h2>Trazendo sua lista de desejos</h2><p class="muted small">Buscando capa e gênero de cada jogo. Deixe esta página aberta.</p>
+    <div class="meter lg"><i id="sync-bar" style="width:0%"></i></div><small class="muted" id="sync-txt">0 de ${novos.length}</small></div></div>`;
+  let add = 0, out = 0, bought = 0, err = 0, i = 0;
+  for (const x of novos) {
+    try {
+      const g = await findOrCreateSteamGame(x.appid, x.name, { exact: true, img: x.img });
+      if (!myEntry(g.id)) {
+        const entry = { status: "comprar", updated_at: x.added || new Date().toISOString() };
+        await store.saveEntry(g.id, entry, { silent: true }); S.entries.push({ game_id: g.id, user_id: S.me.id, ...entry }); add++;
+      }
+      done.add(x.appid);
+    } catch (e) { err++; console.warn("Lista de desejos:", x.name, e.message); }
+    i++;
+    const bar = document.getElementById("sync-bar"); if (bar) bar.style.width = `${(i / novos.length) * 100}%`;
+    const txt = document.getElementById("sync-txt"); if (txt) txt.textContent = `${i} de ${novos.length} · ${cleanName(x.name)}`;
+  }
+  for (const a of foi) {
+    const g = steamGame(a), e = g && myEntry(g.id); if (e?.status !== "comprar") continue;
+    try {
+      if (libGame(S.me.id, a)) { await store.saveEntry(g.id, { ...e, status: "quero" }, { silent: true }); bought++; }
+      else { await store.saveEntry(g.id, { ...e, status: null }); out++; }
+    } catch (er) { err++; done.add(a); console.warn("Lista de desejos:", er.message); }
+  }
+  const snap = [...items.map((x) => x.appid).filter((a) => done.has(a)), ...foi.filter((a) => done.has(a))];
+  if (!steamLinked(S.me) || snap.join() !== last.join()) await store.updateMe({ steam_wish: snap });
+  if (manual) { closeModal(); await refresh(); } else if (add || out || bought) await softRefresh();
+  const j = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+  const msg = [add && j(add, "jogo novo em Quero comprar", "jogos novos em Quero comprar"), bought && j(bought, "comprado foi para Quero jogar", "comprados foram para Quero jogar"), out && j(out, "saiu da lista", "saíram da lista"), err && j(err, "não deu certo e fica para a próxima", "não deram certo e ficam para a próxima")].filter(Boolean).join(" · ");
+  if (msg) toast(msg + "."); else if (manual) toast("Sua lista já está em dia com a Steam.");
+  if (add) queueWishPrices(), loadPendingPrices();
 }
 
 /* ============================ imagens ============================ */
@@ -2513,9 +2584,11 @@ function promoNotifs() {
     if (!g || !p || !(p.discount > 0)) return;
     const k = `${id}|${p.discount}`;
     seen[k] ||= new Date().toISOString();
-    out.push({ t: seen[k], m: STEAM_BOT, txt: `promoção de -${p.discount}% (${p.text || ""}) em`, g: g.id, page: true });
+    out.push({ t: seen[k], m: STEAM_BOT, txt: `promoção de -${p.discount}% (${p.text || ""}) em`, g: g.id, page: true, off: p.discount });
   });
   try { localStorage.setItem(key, JSON.stringify(seen)); } catch {}
+  // lista grande em época de promoção: um aviso só, com o maior desconto
+  if (out.length > 4) { const top = out.reduce((a, b) => (b.off > a.off ? b : a)); return [{ ...top, t: out.map((x) => x.t).sort().at(-1), txt: `pôs ${out.length} jogos da sua lista em promoção. O maior desconto é -${top.off}% em` }]; }
   return out;
 }
 function queueWishPrices() { if (store?.mode === "supabase") entriesBy(S.me.id).filter((e) => WISH.includes(e.status)).forEach((e) => priceTag(steamId(gameById(e.game_id)))); }
@@ -2589,6 +2662,7 @@ document.addEventListener("click", async (ev) => {
     case "rate": return openRateModal(el.dataset.id || currentGameId());
     case "rank-tab": return setUi("rankTab", el.dataset.k);
     case "rank-cat": return setUi("rankCat", el.dataset.k);
+    case "wish-more": return setUi("wishMax", ui.wishMax + 30);
     case "rank-more": return setUi("rankLimit", ui.rankLimit + 50);
     case "rank-genre": ui.rankGenre = el.dataset.k; ui.rankTab = "jogos"; render(); return window.scrollTo(0, 0);
     case "diary-f": ui.dFilter = el.dataset.k; ui.dMax = 0; return render();
@@ -2672,6 +2746,11 @@ document.addEventListener("click", async (ev) => {
     case "want": { const e = myEntry(id); return act(() => store.saveEntry(id, { ...(e || {}), status: el.dataset.s || null }), el.dataset.s ? `Adicionado: ${STATUS[el.dataset.s].label}` : "Tirado da sua lista"); }
     case "import-steam": return importSteam(el);
     case "sync-steam": return syncSteamToLibrary();
+    case "wish-steam": {
+      const old = el.innerHTML; el.disabled = true; el.textContent = "Lendo a Steam…";
+      try { await syncSteamWish(true); } catch (e) { closeModal(); toast(/desconhecida/i.test(e.message) ? "Atualize a função da Steam no Supabase para ler a lista de desejos." : "Erro: " + e.message); }
+      if (el.isConnected) { el.disabled = false; el.innerHTML = old; } return;
+    }
     case "steam-refresh": el.disabled = true; el.textContent = "Atualizando…"; await autoSteamSync(true); return render();
     case "sync-ach": {
       el.disabled = true; el.textContent = "Buscando conquistas…";

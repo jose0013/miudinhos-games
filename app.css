@@ -1487,3 +1487,5 @@ body.app #main { display: flex; flex-direction: column; } #main > .page { width:
 .rt-two > :last-child:nth-child(odd), .rt-two.wide > * { grid-column: 1 / -1; } .rt-persona { justify-content: center; }
 @media (max-width: 720px) { .tabs:has(> :nth-child(3):last-child) .tab { flex: 1 1 auto; font-size: .82rem; padding: 0 4px; gap: 4px; } .tabs:has(> :nth-child(3):last-child) .tab-n { padding: 1px 5px; } .rt-goty { align-items: flex-start; justify-content: flex-end; } .rt-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: none !important; } .rt-top-i { width: auto; } }
 @media (min-width: 721px) and (max-width: 1240px) { .tabs:has(> :nth-child(7)) .tab-n { display: none; } }
+.buy-r { display: flex; align-items: center; gap: 10px; } .dbar .buy-r .btn { height: 38px; } .chip > .ico { width: 15px; height: 15px; }
+@media (max-width: 720px) { .buy-r { flex-wrap: wrap; } .buy-r > * { flex: 1 1 auto !important; justify-content: center; } }
