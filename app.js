@@ -3,11 +3,11 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261222g";
-import { createStore } from "./store.js?v=20261222g";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222g";
-import { ICON, EMOJI } from "./icons.js?v=20261222g";
-import * as Taste from "./taste.js?v=20261222g";
+import { CONFIG } from "./config.js?v=20261222h";
+import { createStore } from "./store.js?v=20261222h";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222h";
+import { ICON, EMOJI } from "./icons.js?v=20261222h";
+import * as Taste from "./taste.js?v=20261222h";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -928,7 +928,7 @@ function viewMyStats() {
   const pl = platOf(me.id).filter((e) => !Y || inYear(e.platinum_on, Y));
   const zer = all.filter((e) => e.status === "zerado" && (!Y || inYear(zDate(e), Y)));
   const per = Y ? ` em ${Y}` : "";
-  setTimeout(() => needTaste([me.id], { extra: realGames(me.id).filter((l) => (l.playtime || 0) < 120).slice(0, 80).map((l) => ({ g: steamGame(l.appid), appid: l.appid, name: l.name })) }), 0);
+  setTimeout(() => needTaste([me.id], { extra: realGames(me.id).filter((l) => (l.playtime || 0) < 120).slice(0, 80).map((l) => ({ g: steamGame(l.appid), appid: l.appid, name: l.name })) }).then(() => { if (!ui.libReady) { ui.libReady = true; redrawTaste(); } }), 0);
   return `${pageHead("eu", Y ? `Minhas estatísticas · ${Y}` : "Minhas estatísticas", Y ? `Só os seus números de ${Y}.` : "Todos os seus números, de todos os anos, incluindo o que veio da Steam.", statsYearSelect())}
     ${tiles([["clock", fmtH(Y ? sum(es.map((e) => +e.hours || 0)) : memberHours(me.id)), Y ? `horas registradas${per}` : "horas jogadas"], ["flag", zer.length, `zerados${per}`, "ok"], ...(pl.length || platOf(me.id).length ? [["trophy", pl.length, `platinas${per}`, "gold"]] : []), ["star", rs.length, `jogos avaliados${per}`, "gold"], ["grid", genreCount(played).length, "gêneros jogados"]])}
     <div class="grid g-3">
@@ -1573,7 +1573,7 @@ async function loadTraits(items) {
 const poolKey = (uids) => uids.slice().sort().join();
 // prepara tudo para essas pessoas: gosto de cada uma, jogos parados da Steam e sugestões do catálogo (guardadas por 3 dias)
 function needTaste(uids, { catalog = false, extra = [] } = {}) {
-  const key = poolKey(uids) + "|" + catalog + "|" + extra.length; if (tasteBusy.has(key) || !uids.length || !hasRawg()) return;
+  const key = poolKey(uids) + "|" + catalog + "|" + extra.length; if (!uids.length || !hasRawg()) return Promise.resolve(); if (tasteBusy.has(key)) return tasteBusy.get(key);
   // um de cada vez: o segundo pedido aproveita o que o primeiro já buscou
   const job = tasteChain = tasteChain.then(async () => {
     if (await loadTraits([...uids.flatMap(tasteItems), ...S.games.map((g) => ({ g }))])) redrawTaste();
@@ -1586,7 +1586,7 @@ function needTaste(uids, { catalog = false, extra = [] } = {}) {
     }
     if (extra.length && await loadTraits(extra)) redrawTaste();
   }).catch((e) => { console.warn("Combina:", e.message); redrawTaste(); });
-  tasteBusy.set(key, job);
+  tasteBusy.set(key, job); return job;
 }
 const redrawTaste = () => { if (!userBusy() && /^#\/(eu\/stats|sorteio|desejos|jogo\/|jogos)/.test(location.hash)) { const y = scrollY; render(); scrollTo(0, y); } };
 const nopeKey = () => `miudinhos-nao-quero-${S.me.id}`;
@@ -1834,16 +1834,16 @@ function versusCritic(rs) {
 function libraryNumbers(uid) {
   const lib = realGames(uid); if (lib.length < 3) return "";
   const never = lib.filter((l) => !l.playtime), bit = lib.filter((l) => l.playtime > 0 && l.playtime < 120), some = lib.filter((l) => l.playtime >= 120 && l.playtime < 1200), lots = lib.filter((l) => l.playtime >= 1200), parked = [...never, ...bit];
-  const known = parked.map((l) => { const h = recOf({ g: steamGame(l.appid), name: l.name })?.h || steamGame(l.appid)?.playtime || 0; return h ? Math.max(1, h - l.playtime / 60) : 0; }).filter(Boolean), hours = sum(known), weeks = hours / 10;
+  const known = parked.map((l) => { const h = recOf({ g: steamGame(l.appid), name: l.name })?.h || steamGame(l.appid)?.playtime || 0; return h ? Math.max(1, h - l.playtime / 60) : 0; }).filter(Boolean), hours = sum(known), weeks = hours / 10, calc = !ui.libReady && hasRawg() && parked.length >= 2;
   const when = weeks < 8 ? `${Math.max(1, Math.round(weeks))} ${Math.round(weeks) <= 1 ? "semana" : "semanas"}` : weeks < 90 ? `${Math.round(weeks / 4.35)} meses` : `${fmtInt(Math.round((weeks / 52) * 2) / 2)} anos`;
   const paid = lib.filter((l) => l.playtime >= 60).sort((a, b) => b.playtime - a.playtime).slice(0, 80); paid.forEach((l) => priceTag(l.appid));
   const brl = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }), cost = paid.map((l) => { const pr = priceCache[l.appid]?.p, v = pr && !pr.none && !pr.err ? pr.initial || pr.final : 0; return v ? { l, v, c: v / (l.playtime / 60) } : null; }).filter(Boolean).sort((a, b) => a.c - b.c);
   const g = (l) => steamGame(l.appid), row = ({ l, v, c }) => `${g(l) ? `<a href="#/jogo/${g(l).id}" class="row">` : `<div class="row">`}${nowCover({ g: g(l), appid: l.appid, name: cleanName(l.name) })}<span class="row-t"><b>${esc(g(l)?.title || cleanName(l.name))}</b><small>${brl(v)} por ${fmtH(l.playtime / 60)}</small></span><b class="lb-c">${brl(c)}<small>por hora</small></b>${g(l) ? "</a>" : "</div>"}`;
   const seg = [[lots, "Mais de 20 h", "#7c4ff0"], [some, "De 2 a 20 h", "#5ea2f0"], [bit, "Menos de 2 h", "#e9b44c"], [never, "Nunca aberto", "#4a4458"]].filter(([l]) => l.length), pc = Math.round((never.length / lib.length) * 100);
   const best = cost.slice(0, 4), worst = cost.length >= 8 ? cost.slice(-4).reverse() : [];
-  return card("Sua biblioteca da Steam em números", `<div class="lb-top"><div><b>${lib.length}</b><span>jogos na Steam</span></div><div><b>${never.length}</b><span>nunca abertos (${pc}%)</span></div>${known.length >= 2 ? `<div><b>${fmtH(hours)}</b><span>para jogar os parados</span></div>` : ""}</div>
+  return card("Sua biblioteca da Steam em números", `<div class="lb-top"><div><b>${lib.length}</b><span>jogos na Steam</span></div><div><b>${never.length}</b><span>nunca abertos (${pc}%)</span></div>${known.length >= 2 && !calc ? `<div><b>${fmtH(hours)}</b><span>para jogar os parados</span></div>` : calc ? `<div class="lb-w"><b>…</b><span>para jogar os parados</span></div>` : ""}</div>
     <div class="pstbar">${seg.map(([l, t, c]) => `<i style="flex:${l.length};background:${c}" title="${t}: ${l.length}"></i>`).join("")}</div><div class="pstleg">${seg.map(([l, t, c]) => `<span><i style="background:${c}"></i>${t}<b>${l.length}</b></span>`).join("")}</div>
-    ${known.length >= 2 ? `<p class="lb-p">Jogando 10 horas por semana, você levaria <b>${when}</b> para jogar os que estão parados. <span class="muted">A conta usa o tempo médio de ${known.length} dos ${parked.length} jogos com menos de 2 horas.</span></p>` : ""}
+    ${known.length >= 2 && !calc ? `<p class="lb-p">Jogando 10 horas por semana, você levaria <b>${when}</b> para jogar os que estão parados. <span class="muted">A conta usa o tempo médio de ${known.length} dos ${parked.length} jogos com menos de 2 horas.</span></p>` : calc ? `<p class="lb-p muted lb-w">Calculando quanto tempo levaria para jogar os que estão parados. Na primeira vez demora alguns segundos.</p>` : ""}
     ${best.length >= 3 ? `<div class="lb-g ${worst.length ? "" : "one"}"><section><h3>Valeram cada centavo</h3><div class="rows">${best.map(row).join("")}</div></section>${worst.length ? `<section><h3>Saíram caros até agora</h3><div class="rows">${worst.map(row).join("")}</div></section>` : ""}</div><p class="muted small">Pelo preço cheio de hoje na Steam, não pelo que você pagou. Só jogos com 1 hora ou mais.</p>` : ""}`);
 }
 
