@@ -3,11 +3,11 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261222i";
-import { createStore } from "./store.js?v=20261222i";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222i";
-import { ICON, EMOJI } from "./icons.js?v=20261222i";
-import * as Taste from "./taste.js?v=20261222i";
+import { CONFIG } from "./config.js?v=20261222j";
+import { createStore } from "./store.js?v=20261222j";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222j";
+import { ICON, EMOJI } from "./icons.js?v=20261222j";
+import * as Taste from "./taste.js?v=20261222j";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -486,12 +486,12 @@ async function syncEvents() {
 }
 const eventItems = () => (S.events || []).filter((e) => e.kind !== "bingo" && e.kind !== "monthly" && !e.data?.backfill && whoOk(e)).map((e) => ({ t: e.created_at, ev: e }));
 function eventPost(ev) {
-  const m = member(ev.user_id), d = ev.data || {};
+  const m = member(ev.user_id), d = ev.data || {}, rar = Object.hasOwn(RARITY, d.rarity) ? d.rarity : ""; // vem do banco: só aceita raridade conhecida
   let txt = "", icon0 = d.icon || "🏅", sub = "";
-  if (ev.kind === "achievement") { const a = ACH.find((x) => x[0] === ev.key); txt = `desbloqueou a conquista <b>${esc(d.name || a?.[2] || "")}</b>`; sub = `<span class="rar r-${d.rarity}">${RARITY[d.rarity]?.[0] || ""}</span> ${esc(a?.[3] || "")}`; }
+  if (ev.kind === "achievement") { const a = ACH.find((x) => x[0] === ev.key); txt = `desbloqueou a conquista <b>${esc(d.name || a?.[2] || "")}</b>`; sub = `${rar ? `<span class="rar r-${rar}">${RARITY[rar][0]}</span>` : ""} ${esc(a?.[3] || "")}`; }
   else if (ev.kind === "crown") { txt = `tomou a coroa de <b>${esc(d.title)}</b>${d.from ? ` de ${esc(member(d.from).name)}` : ""}`; sub = esc(CROWN_INFO[d.title] ? `Coroa de ${CROWN_INFO[d.title]}.` : ""); icon0 = "👑"; }
   else if (ev.kind === "goal") { txt = d.scope === "grupo" ? `comemorou: o grupo cumpriu a meta <b>${esc(d.title)}</b>` : `cumpriu a meta <b>${esc(d.title)}</b>`; icon0 = "🎯"; }
-  return `<article class="post mini ev"><header class="post-h"><span class="ev-ico ${d.rarity ? "r-" + d.rarity : ev.kind === "crown" ? "r-lendaria" : ""}">${em(icon0)}</span><p>${memberLink(m)} ${txt}<small>${ago(ev.created_at)}</small>${sub ? `<span class="ev-sub">${sub}</span>` : ""}</p>${avatar(m, "sm")}</header></article>`;
+  return `<article class="post mini ev"><header class="post-h"><span class="ev-ico ${rar ? "r-" + rar : ev.kind === "crown" ? "r-lendaria" : ""}">${em(icon0)}</span><p>${memberLink(m)} ${txt}<small>${ago(ev.created_at)}</small>${sub ? `<span class="ev-sub">${sub}</span>` : ""}</p>${avatar(m, "sm")}</header></article>`;
 }
 
 /* ---------- telas: conquistas e desafios ---------- */
@@ -1817,7 +1817,7 @@ function diaryRow(x, sameDay) {
   const bits = [days ? (days === 1 ? "no mesmo dia" : `em ${fmtInt(days)} dias`) : "", x.main && e.hours ? hrs(e.hours) : "", x.k === "platinou" || x.both ? (e.platinum_difficulty ? `dificuldade ${e.platinum_difficulty}/5` : "") : "", x.k === "avaliou" && x.st ? `desde ${fmtDate(x.st)}` : ""].filter(Boolean);
   const rv = x.main && (e.review || "").trim();
   return `<li class="tl ${sameDay ? "same" : ""}"><time datetime="${x.day}">${sameDay ? "" : `<b>${+x.day.slice(8)}</b><small>${WEEK[new Date(x.day + "T12:00").getDay()]}</small>`}</time>
-    <a href="#/jogo/${g.id}" class="tl-c ${big ? "big" : ""} t-${x.both ? "platinou" : x.k}">${art ? `<span class="tl-art" style="background-image:url('${esc(art)}')"></span>` : ""}${cover(g, "tl-cv", { link: false })}
+    <a href="#/jogo/${g.id}" class="tl-c ${big ? "big" : ""} t-${x.both ? "platinou" : x.k}">${art ? `<span class="tl-art" style="${bgVar(art, "background-image")}"></span>` : ""}${cover(g, "tl-cv", { link: false })}
       <span class="tl-t"><small class="tl-k">${icon(x.k === "platinou" || x.both ? "trophy" : x.k === "zerou" ? "flag" : x.k === "comecou" || e.status === "jogando" ? "pad" : e.status === "largado" ? "x" : "star")}${what}</small><b>${esc(g.title)}</b>${bits.length ? `<span class="tl-b">${bits.join(" · ")}</span>` : ""}${rv ? `<q>${e.review_spoiler ? "Review com spoiler. Abra o jogo para ler." : esc(rv)}</q>` : ""}</span>
       ${x.main && isRated(e) ? score(+e.rating, "tl-n") : ""}</a></li>`;
 }

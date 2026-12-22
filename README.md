@@ -63,7 +63,12 @@ No Supabase, abra **SQL Editor** e rode:
 ```sql
 update settings set invite_code = 'codigo-novo';
 ```
-Quem já entrou continua entrando; o código novo vale só para quem ainda não entrou.
+Quem já entrou continua entrando; o código novo vale só para quem ainda não entrou. Use um código longo, com 12 letras e números ou mais.
+
+Cada conta pode errar o código 5 vezes por hora, e o site todo, 50 vezes por dia. Se um amigo ficar bloqueado, libere com:
+```sql
+delete from join_attempts;
+```
 
 ## Tirar alguém do grupo
 No Supabase, abra **Table Editor → members** e apague a linha da pessoa. Se ela não souber o código atual, não entra mais (troque o código, se for o caso).

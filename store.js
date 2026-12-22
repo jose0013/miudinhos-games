@@ -13,7 +13,7 @@ async function writeTolerant(run, row) {
   }
   return res;
 }
-import { CONFIG } from "./config.js?v=20261222i";
+import { CONFIG } from "./config.js?v=20261222j";
 
 const uid = () =>
   globalThis.crypto?.randomUUID?.() ??
@@ -245,8 +245,16 @@ export function isEmptyEntry(p) {
 
 /* ---------------- Supabase (online) ---------------- */
 
+// a biblioteca oficial fica no próprio site, em versão fixa (vendor/), sem depender de outro serviço
+const SUPABASE_JS = "vendor/supabase-2.120.1.js";
+const loadSupabase = () => window.supabase?.createClient ? Promise.resolve(window.supabase) : new Promise((done, fail) => {
+  const s = document.createElement("script");
+  s.src = SUPABASE_JS; s.onload = () => done(window.supabase); s.onerror = () => fail(new Error("Não consegui carregar o site por completo. Confira a internet e recarregue."));
+  document.head.append(s);
+});
+
 async function createSupabaseStore() {
-  const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
+  const { createClient } = await loadSupabase();
   const sb = createClient(CONFIG.supabaseUrl, CONFIG.supabaseAnonKey);
   let meId = null;
   const ok = ({ data, error }) => { if (error) throw error; return data; };
