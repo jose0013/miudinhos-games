@@ -3,11 +3,11 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261222h";
-import { createStore } from "./store.js?v=20261222h";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222h";
-import { ICON, EMOJI } from "./icons.js?v=20261222h";
-import * as Taste from "./taste.js?v=20261222h";
+import { CONFIG } from "./config.js?v=20261222i";
+import { createStore } from "./store.js?v=20261222i";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222i";
+import { ICON, EMOJI } from "./icons.js?v=20261222i";
+import * as Taste from "./taste.js?v=20261222i";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -1793,30 +1793,43 @@ function viewFriends() {
     }).join("")}</div>` : empty("Você ainda está sozinho por aqui. Mande o link e o código de convite para a galera.")}`;
 }
 
-/* ---------- diário: o que aconteceu em cada dia ---------- */
-const WEEK = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-const DIARY_ACT = { comecou: ["Começou", "pad"], zerou: ["Zerou", "flag"], platinou: ["Platinou", "trophy"], avaliou: ["Avaliou", "star"] };
+/* ---------- diário: linha do tempo com um capítulo por jogo ---------- */
+const WEEK = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+const DIARY_F = [["tudo", "Tudo"], ["zerou", "Zerados"], ["platinou", "Platinas"], ["avaliou", "Avaliados"], ["comecou", "Começados"]];
 const dayOf = (d) => { const v = String(d || ""); if (v.length <= 10) return v; const t = new Date(v); return isNaN(t) ? "" : `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; };
+// cada jogo entra pelo que aconteceu de mais importante; o começo e a nota viram detalhe do mesmo registro
 function diaryOf(uid) {
-  const m = new Map(), today = todayISO();
-  const add = (d, e, act) => { const day = dayOf(d), g = gameById(e.game_id); if (!day || day > today || !g) return; const k = day + "|" + e.game_id; if (!m.has(k)) m.set(k, { day, g, e, acts: [] }); m.get(k).acts.push(act); };
-  entriesBy(uid).filter((e) => !WISH.includes(e.status)).forEach((e) => { add(e.started_on, e, "comecou"); if (e.status === "zerado") add(e.finished_on, e, "zerou"); if (isPlat(e)) add(e.platinum_on, e, "platinou"); if (isRated(e)) add(e.updated_at, e, "avaliou"); });
-  return [...m.values()].sort((a, b) => b.day.localeCompare(a.day));
+  const out = [], today = todayISO();
+  entriesBy(uid).filter((e) => !WISH.includes(e.status)).forEach((e) => {
+    const g = gameById(e.game_id); if (!g) return;
+    const ok = (d) => { const v = dayOf(d); return v && v <= today ? v : ""; }, end = e.status === "zerado" ? ok(e.finished_on) : "", pl = isPlat(e) ? ok(e.platinum_on) : "", st = ok(e.started_on);
+    if (end) out.push({ day: end, k: "zerou", g, e, st, main: true, both: pl === end });
+    if (pl && pl !== end) out.push({ day: pl, k: "platinou", g, e, st, main: !end });
+    if (!end && !pl && isRated(e) && ok(e.updated_at)) out.push({ day: ok(e.updated_at), k: "avaliou", g, e, st, main: true });
+    else if (!end && !pl && !isRated(e) && st) out.push({ day: st, k: "comecou", g, e, st: "", main: true });
+  });
+  return out.sort((a, b) => b.day.localeCompare(a.day) || (a.k === "platinou" ? -1 : 1));
+}
+const diaryIs = (x, f) => f === "tudo" || x.k === f || (f === "platinou" && x.both);
+function diaryRow(x, sameDay) {
+  const { g, e } = x, big = x.main && (x.k === "zerou" || x.k === "platinou"), art = big && heroArt(g), days = x.st && x.k === "zerou" && x.st <= x.day ? Math.round((new Date(x.day + "T12:00") - new Date(x.st + "T12:00")) / 864e5) + 1 : 0;
+  const what = x.both ? "Zerou e platinou" : x.k === "zerou" ? "Zerou" : x.k === "platinou" ? "Platinou" : x.k === "comecou" ? "Começou a jogar" : { jogando: "Jogando", pausado: "Pausou", largado: "Abandonou" }[e.status] || "Avaliou";
+  const bits = [days ? (days === 1 ? "no mesmo dia" : `em ${fmtInt(days)} dias`) : "", x.main && e.hours ? hrs(e.hours) : "", x.k === "platinou" || x.both ? (e.platinum_difficulty ? `dificuldade ${e.platinum_difficulty}/5` : "") : "", x.k === "avaliou" && x.st ? `desde ${fmtDate(x.st)}` : ""].filter(Boolean);
+  const rv = x.main && (e.review || "").trim();
+  return `<li class="tl ${sameDay ? "same" : ""}"><time datetime="${x.day}">${sameDay ? "" : `<b>${+x.day.slice(8)}</b><small>${WEEK[new Date(x.day + "T12:00").getDay()]}</small>`}</time>
+    <a href="#/jogo/${g.id}" class="tl-c ${big ? "big" : ""} t-${x.both ? "platinou" : x.k}">${art ? `<span class="tl-art" style="background-image:url('${esc(art)}')"></span>` : ""}${cover(g, "tl-cv", { link: false })}
+      <span class="tl-t"><small class="tl-k">${icon(x.k === "platinou" || x.both ? "trophy" : x.k === "zerou" ? "flag" : x.k === "comecou" || e.status === "jogando" ? "pad" : e.status === "largado" ? "x" : "star")}${what}</small><b>${esc(g.title)}</b>${bits.length ? `<span class="tl-b">${bits.join(" · ")}</span>` : ""}${rv ? `<q>${e.review_spoiler ? "Review com spoiler. Abra o jogo para ler." : esc(rv)}</q>` : ""}</span>
+      ${x.main && isRated(e) ? score(+e.rating, "tl-n") : ""}</a></li>`;
 }
 function diaryView(m) {
   const all = diaryOf(m.id), isMe = m.id === S.me.id; if (!all.length) return empty(isMe ? "Seu diário começa quando você avaliar um jogo ou preencher quando começou e zerou." : "Ainda sem registros no diário.", isMe ? `<a class="btn primary" href="#/meus">Ir para meus jogos</a>` : "");
-  const years = [...new Set(all.map((x) => x.day.slice(0, 4)))], y = years.includes(ui.dYear) ? ui.dYear : years[0], inY = all.filter((x) => x.day.startsWith(y));
-  const per = MONTHS.map((_, i) => inY.filter((x) => +x.day.slice(5, 7) === i + 1).length), last = +inY[0].day.slice(5, 7) - 1, mo = per[ui.dMonth] ? ui.dMonth : last, max = Math.max(...per);
-  const ym = `${y}-${String(mo + 1).padStart(2, "0")}`, list = inY.filter((x) => x.day.startsWith(ym)), by = {}; list.forEach((x) => (by[x.day] ||= []).push(x));
-  const first = new Date(+y, mo, 1).getDay(), n = new Date(+y, mo + 1, 0).getDate(), sel = by[ui.dDay] ? ui.dDay : "", shown = sel ? by[sel] : list, rank = { platinou: 4, zerou: 3, avaliou: 2, comecou: 1 };
-  const main = (l) => l.slice().sort((a, b) => Math.max(...b.acts.map((k) => rank[k])) - Math.max(...a.acts.map((k) => rank[k])))[0], topAct = (x) => x.acts.slice().sort((a, b) => rank[b] - rank[a])[0];
-  const cell = (d) => { const day = `${ym}-${String(d).padStart(2, "0")}`, l = by[day], now = day === todayISO() ? "hoje" : ""; if (!l) return `<span class="dc ${now}"><small>${d}</small></span>`;
-    const x = main(l); return `<button class="dc has ${now} ${sel === day ? "on" : ""}" data-action="diary-day" data-k="${day}" title="${esc(l.map((v) => v.g.title).join(", "))}" aria-label="Dia ${d}: ${esc(l.map((v) => v.g.title).join(", "))}">${cover(x.g, "", { link: false })}<small>${d}</small><i class="dc-a a-${topAct(x)}">${icon(DIARY_ACT[topAct(x)][1])}</i>${l.length > 1 ? `<em>+${l.length - 1}</em>` : ""}</button>`; };
-  return `<div class="dy-top"><div class="dy-y">${years.map((v) => `<button class="${v === y ? "on" : ""}" data-action="diary-year" data-k="${v}">${v}</button>`).join("")}</div>
-      <div class="dy-m">${per.map((v, i) => `<button class="${i === mo ? "on" : ""}" data-action="diary-month" data-k="${i}" ${v ? "" : "disabled"} title="${v} ${v === 1 ? "registro" : "registros"}"><i style="height:${v ? 12 + (v / max) * 88 : 4}%"></i><span>${MONTHS[i]}</span></button>`).join("")}</div></div>
-    <div class="dy"><section class="dy-c"><header class="psec-h"><h2>${MONTHS_FULL[mo][0].toUpperCase() + MONTHS_FULL[mo].slice(1)} de ${y}</h2></header><div class="dy-w">${WEEK.map((w) => `<span>${w}</span>`).join("")}</div><div class="dy-g">${"<span></span>".repeat(first)}${Array.from({ length: n }, (_, i) => cell(i + 1)).join("")}</div></section>
-      <section class="dy-l"><header class="psec-h"><h2>${sel ? `Dia ${+sel.slice(8)}` : `${list.length} ${list.length === 1 ? "registro" : "registros"}`}</h2>${sel ? `<button class="card-link" data-action="diary-day" data-k="">Ver o mês todo</button>` : ""}</header>
-        ${shown.map((x) => `<a href="#/jogo/${x.g.id}" class="dr"><span class="dr-d"><b>${+x.day.slice(8)}</b><small>${WEEK[new Date(x.day + "T12:00").getDay()]}</small></span>${cover(x.g, "c-xs", { link: false })}<span class="row-t"><b>${esc(x.g.title)}</b><small>${x.acts.slice().sort((a, b) => rank[b] - rank[a]).map((k) => DIARY_ACT[k][0]).join(" · ")}${x.e.hours && x.acts.some((k) => k !== "comecou") ? ` · ${hrs(x.e.hours)}` : ""}</small></span>${isRated(x.e) && x.acts.some((k) => k !== "comecou") ? score(+x.e.rating) : ""}</a>`).join("")}</section></div>`;
+  const fs = DIARY_F.filter(([k]) => all.some((x) => diaryIs(x, k))), f = fs.some(([k]) => k === ui.dFilter) ? ui.dFilter : "tudo", years = [...new Set(all.map((x) => x.day.slice(0, 4)))], y = years.includes(ui.dYear) ? ui.dYear : "";
+  const list = all.filter((x) => diaryIs(x, f) && (!y || x.day.startsWith(y))), max = ui.dMax || 30, show = list.slice(0, max), months = [...new Set(show.map((x) => x.day.slice(0, 7)))];
+  const sumOf = (l) => [[l.filter((x) => x.k === "zerou").length, "zerado", "zerados"], [l.filter((x) => diaryIs(x, "platinou")).length, "platina", "platinas"], [l.filter((x) => x.k === "avaliou").length, "avaliado", "avaliados"], [l.filter((x) => x.k === "comecou").length, "começado", "começados"]].filter(([n]) => n).map(([n, a, b]) => `${n} ${n === 1 ? a : b}`).join(", ");
+  return `${fs.length > 2 || years.length > 1 ? `<div class="tl-bar">${fs.length > 2 ? `<div class="pills">${fs.map(([k, l]) => `<button class="${k === f ? "on" : ""}" data-action="diary-f" data-k="${k}">${l}</button>`).join("")}</div>` : "<span></span>"}${years.length > 1 ? `<select data-change="dYear" aria-label="Ano"><option value="">Todos os anos</option>${years.map((v) => `<option ${v === y ? "selected" : ""}>${v}</option>`).join("")}</select>` : ""}</div>` : ""}
+    ${list.length ? "" : empty("Nada assim nesse ano.")}
+    ${months.map((ym) => { const l = show.filter((x) => x.day.startsWith(ym)), whole = list.filter((x) => x.day.startsWith(ym)); return `<section class="tl-m"><header><h2>${MONTHS_FULL[+ym.slice(5) - 1][0].toUpperCase() + MONTHS_FULL[+ym.slice(5) - 1].slice(1)}<span>${ym.slice(0, 4)}</span></h2><p>${sumOf(whole)}</p></header><ol>${l.map((x, i) => diaryRow(x, l[i - 1]?.day === x.day)).join("")}</ol></section>`; }).join("")}
+    ${list.length > max ? `<button class="btn tl-more" data-action="diary-more">Mostrar mais antigos</button>` : ""}`;
 }
 
 /* ---------- você contra a crítica ---------- */
@@ -2496,9 +2509,8 @@ document.addEventListener("click", async (ev) => {
     case "rank-tab": return setUi("rankTab", el.dataset.k);
     case "rank-cat": return setUi("rankCat", el.dataset.k);
     case "rank-metric": return setUi("rankMetric", el.dataset.k);
-    case "diary-year": ui.dYear = el.dataset.k; ui.dMonth = null; ui.dDay = ""; return render();
-    case "diary-month": ui.dMonth = +el.dataset.k; ui.dDay = ""; return render();
-    case "diary-day": ui.dDay = ui.dDay === el.dataset.k ? "" : el.dataset.k; return render();
+    case "diary-f": ui.dFilter = el.dataset.k; ui.dMax = 0; return render();
+    case "diary-more": ui.dMax = (ui.dMax || 30) + 30; return render();
     case "prof-tab": return setUi("profTab", el.dataset.k);
     case "game-tab": return setUi("gameTab", el.dataset.k);
     case "list-tab": return setUi("listTab", el.dataset.k);
