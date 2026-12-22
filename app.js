@@ -3,11 +3,11 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261222z";
-import { createStore } from "./store.js?v=20261222z";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222z";
-import { ICON, EMOJI } from "./icons.js?v=20261222z";
-import * as Taste from "./taste.js?v=20261222z";
+import { CONFIG } from "./config.js?v=20261222za";
+import { createStore } from "./store.js?v=20261222za";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222za";
+import { ICON, EMOJI } from "./icons.js?v=20261222za";
+import * as Taste from "./taste.js?v=20261222za";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -41,7 +41,7 @@ const ui = {
   rankYear: "", myRankYear: "", statsYear: "", chTab: "conquistas", chWho: "",
   q: "", genre: "", platform: "", sort: "nota", libLimit: 48, feedTab: "", feedLimit: 20, openThreads: new Set(), reactPick: null,
   rankTab: "jogos", rankCat: "", rankGenre: "", rankLimit: 50, profTab: "geral", gameTab: "geral", listTab: "desejados",
-  year: String(new Date().getFullYear()), range: "12", cmpA: null, cmpB: null, addAs: "", draft: null, descOpen: false, libAll: false, buyF: "", buySort: "recente", buyMax: 0, wishMax: 30,
+  year: String(new Date().getFullYear() - (new Date().getMonth() ? 0 : 1)), range: "12", cmpA: null, cmpB: null, addAs: "", draft: null, descOpen: false, libAll: false, buyF: "", buySort: "recente", buyMax: 0, wishMax: 30,
   drawPeople: null, coop: false, drawMode: "", drawOut: new Set(), drawWon: null, drawIdle: null, spinning: false, drawMute: (() => { try { return !!localStorage.getItem("miudinhos-roleta-mudo"); } catch { return false; } })(),
 };
 const $top = document.getElementById("top");
@@ -192,7 +192,7 @@ function affinity(a, b) {
 }
 const inYear = (d, y) => String(d || "").startsWith(y);
 const yearsWithData = () => {
-  const ys = new Set([String(new Date().getFullYear())]);
+  const ys = new Set([String(new Date().getFullYear()), ui.year]);
   S.entries.forEach((e) => { [e.finished_on, e.updated_at].forEach((d) => d && ys.add(String(d).slice(0, 4))); });
   return [...ys].sort().reverse();
 };
@@ -799,6 +799,7 @@ function render() {
     const n = a.dataset.nav;
     a.classList.toggle("active", n === key || (a.closest(".bnav") && ((n === "grupo" && key !== "feed" && NAV_GRUPO.some(([h]) => h === key)) || (n === "me" && (key === "eu" || key === "me" || key === "metas" || key.startsWith("eu/") || key === "meus")) || (n === "amigos" && key.startsWith("membro/")))));
   });
+  const sy = retroSeason(); document.querySelectorAll('.side [data-nav="eu/retro"], .side [data-nav="retro"]').forEach((a) => a.classList.toggle("nav-new", !!sy && !retroSeen(a.dataset.nav === "retro" ? "grupo" : "eu", sy)));
   ui.whoActive = ["grupo", "feed", "jogos", "rankings", "stats", "retro"].includes(view) && S.members.some((m) => m.id === ui.who) ? ui.who : "";
   ui.yearActive = view === "rankings" ? ui.rankYear : "";
   document.body.dataset.area = $main.dataset.area = /^(amigos|membro|membros|comparar)$/.test(view) && id !== S.me.id ? "amigos" : /^(grupo|feed|jogos|rankings|stats|desejos|desafios|listas|retro|sorteio|jogo|biblioteca|backlog)$/.test(view) || (view === "metas" && id === "grupo") ? "grupo" : "eu";
@@ -1041,6 +1042,7 @@ function viewGroupDash(stats = false) {
   return `
     ${heroG ? spotlight(heroG, { kicker: w ? `Nº 1 de ${esc(member(w).name)}` : "Nº 1 do grupo", info: `<span class="spot-n ${scoreClass(shownAvg(heroG.id))}">${fmt(shownAvg(heroG.id))}</span>${votesText(heroG.id)}`, actions: `<a class="btn primary" href="#/jogo/${heroG.id}">Ver jogo</a><a class="btn" href="#/rankings">Ranking completo</a>`,
       side: top.length > 1 ? `<div class="spot-s"><small>Logo atrás</small><div>${top.slice(1).map((g, k) => cover(g, "", { inner: `<span class="pd-n r${k + 2}">${k + 2}</span><span class="cv-score">★ ${fmt(shownAvg(g.id))}</span>` })).join("")}</div></div>` : "" }) : pageHead("grupo", esc(CONFIG.groupName), "Avaliem jogos para o painel ganhar vida.")}
+    ${w || stats ? "" : retroCall("grupo")}
     ${dashTabs(stats, "grupo", "stats")}
     <div class="dbar">${whoFilter()}${stats ? statsYearSelect() : ""}</div>
     ${w ? personStrip(member(w), Y) : strip([[rs.length, `${rs.length === 1 ? "avaliação" : "avaliações"}${per}`], [nG, nG === 1 ? "jogo avaliado" : "jogos avaliados"], [zer, `${zer === 1 ? "zerado" : "zerados"}${per}`], [fmtH(sum(rs.map((e) => +e.hours || 0))), "horas nesses jogos"], [rs.length ? fmt(avg(rs.map((e) => +e.rating))) : "–", "nota média", "gold"]])}
@@ -1271,129 +1273,210 @@ function viewWishlist() {
 
 /* ---------- desafios ---------- */
 /* ---------- retrospectiva do GRUPO ---------- */
-/* ============================ RETROSPECTIVAS (evento anual) ============================ */
+/* ============================ RETROSPECTIVA (o evento de fim de ano) ============================ */
 const uniqBy = (arr, k) => { const seen = new Set(); return arr.filter((x) => { const v = k(x); if (seen.has(v)) return false; seen.add(v); return true; }); };
-// quantos jogos mostrar num top para fechar as linhas certinho (5 por linha)
-const topN = (n) => (n >= 10 ? 10 : n >= 5 ? 5 : n);
-const rtHead = (title, sub = "") => `<header class="rt-h"><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ""}</header>`;
-const rtStat = (v, label, sub = "", cls = "") => `<div class="${cls === "gold" ? "gold" : ""}" title="${sub}"><b>${v}</b><span>${label}</span></div>`;
-// atividade de cada mês (qualquer registro: nota, zerado, começou, platina)
-function monthActivity(es, y) {
-  const by = MONTHS.map(() => 0);
-  es.forEach((e) => [e.finished_on, isRated(e) && !e.finished_on ? e.updated_at : null, e.started_on, isPlat(e) ? e.platinum_on : null].forEach((d) => { if (d && inYear(d, y)) by[+String(d).slice(5, 7) - 1]++; }));
-  return by;
-}
-function rtMonths(by) {
-  const max = Math.max(...by, 1), best = by.indexOf(Math.max(...by));
-  return `<div class="mbars rt-mbars">${by.map((v, i) => `<div class="mb ${i === best && v ? "best" : ""}" title="${MONTHS[i]}: ${v}"><span>${v || ""}</span><i style="height:${(v / max) * 100}%"></i><small>${MONTHS[i]}</small></div>`).join("")}</div>`;
-}
 const MONTHS_FULL = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const cap1 = (s) => s[0].toUpperCase() + s.slice(1);
+const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+// dezembro mostra o ano que termina; janeiro, o que acabou de passar. Fora disso não há aviso no site
+const retroSeason = (d = new Date()) => (d.getMonth() === 11 ? String(d.getFullYear()) : d.getMonth() === 0 ? String(d.getFullYear() - 1) : "");
+const retroKey = (scope, y) => `retro:${S.me.id}:${scope}:${y}`;
+const retroSeen = (scope, y) => { if (ui.retroSeen?.has(scope + y)) return true; try { return !!localStorage.getItem(retroKey(scope, y)); } catch { return false; } };
+function markRetro(scope, y) { (ui.retroSeen ||= new Set()).add(scope + y); try { localStorage.setItem(retroKey(scope, y), "1"); } catch {} }
+
 function persona({ zer, hours, genres, avgR, reviews, plats, n }) {
   const P = [
-    [plats >= 2, "🏆", "O Caçador de Troféus", `Platina é com você: ${plats} jogos fechados em 100%.`],
+    [plats >= 2, "🏆", "O Caçador de Troféus", `${plats} jogos fechados em 100% no ano.`],
     [zer >= 5, "🏁", "O Completista", `Zerou ${zer} jogos no ano. Começou, terminou.`],
     [hours >= 300, "⏳", "O Maratonista", `${fmtH(hours)} de jogo. Isso é dedicação.`],
     [genres >= 5, "🧭", "O Explorador", `Passou por ${genres} gêneros diferentes.`],
-    [avgR != null && avgR >= 8.5 && n >= 3, "😇", "O Coração Mole", `Média ${fmt(avgR)}: você gosta de quase tudo.`],
-    [avgR != null && avgR <= 6.5 && n >= 3, "🧐", "O Crítico Exigente", `Média ${fmt(avgR)}: difícil te impressionar.`],
+    [avgR != null && avgR >= 8.5 && n >= 3, "😇", "O Coração Mole", `Média ${fmt(avgR)}: gosta de quase tudo.`],
+    [avgR != null && avgR <= 6.5 && n >= 3, "🧐", "O Crítico Exigente", `Média ${fmt(avgR)}: difícil de impressionar.`],
     [reviews >= 3, "✍️", "O Escritor", `${reviews} reviews escritas no ano.`],
     [true, "🎮", "O Aventureiro", "Jogou do seu jeito, no seu ritmo."],
   ].filter((p) => p[0]);
-  return { main: P[0], others: P.slice(1, 4) };
-}
-function rtGoty(g, label, scoreV, extra) {
-  return `<section class="rt-goty" style="${bgVar(artUrl(g))}">
-    ${cover(g, "rt-goty-cv")}
-    <div class="rt-goty-t"><span class="rt-kicker gold">${label}</span><h2><a href="#/jogo/${g.id}">${esc(g.title)}</a></h2>
-      <div class="rt-goty-s"><b>★ ${fmt(scoreV)}</b><span>${esc([year(g), genresOf(g).slice(0, 2).join(", ")].filter(Boolean).join(" · "))}</span></div>${extra || ""}</div>
-  </section>`;
+  return { ic: P[0][1], t: P[0][2], d: P[0][3], others: P.slice(1, 4).filter((p) => p[2] !== "O Aventureiro") };
 }
 
-function viewMyRetro() {
-  const y = ui.year, me = S.me, es = entriesBy(me.id);
-  const ratedY = es.filter((e) => isRated(e) && entryYear(e) === y).sort((a, b) => b.rating - a.rating || (+b.hours || 0) - (+a.hours || 0));
-  const done = es.filter((e) => e.status === "zerado" && inYear(zDate(e), y));
-  const started = es.filter((e) => inYear(e.started_on, y));
-  const platY = es.filter((e) => isPlat(e) && inYear(e.platinum_on, y));
-  const yearEs = uniqBy([...ratedY, ...done, ...started, ...platY], (e) => e.game_id);
-  const games = yearEs.map((e) => gameById(e.game_id)).filter(Boolean);
-  const hours = sum(yearEs.map((e) => +e.hours || 0));
-  const reviews = ratedY.filter((e) => (e.review || "").trim()).length;
-  const gc = genreCount(yearEs), genre = gc[0];
-  const months = monthActivity(es, y), bestM = months.indexOf(Math.max(...months));
-  const avgR = avg(ratedY.map((e) => +e.rating));
-  const best = ratedY[0], worst = ratedY.length >= 3 ? ratedY[ratedY.length - 1] : null;
-  const others = (gid) => S.entries.filter((e) => e.game_id === gid && e.user_id !== me.id && isRated(e));
-  const cmp = ratedY.map((e) => { const o = others(e.game_id); return o.length ? { e, oAvg: avg(o.map((x) => +x.rating)) } : null; }).filter(Boolean);
-  const diff = cmp.slice().sort((a, b) => Math.abs(b.e.rating - b.oAvg) - Math.abs(a.e.rating - a.oAvg))[0];
-  const myCmp = avg(cmp.map((c) => +c.e.rating)), grpCmp = avg(cmp.map((c) => c.oAvg));
-  const P = persona({ zer: done.length, hours, genres: gc.length, avgR, reviews, plats: platY.length, n: ratedY.length });
-  const hardest = platY.filter((e) => e.platinum_difficulty).sort((a, b) => b.platinum_difficulty - a.platinum_difficulty)[0];
-  ui.retroText = [`🎮 Minha retrospectiva ${y} · ${me.name}`, `${games.length} jogos · ${fmtH(hours)} · ${done.length} zerados · ${ratedY.length} avaliados${platY.length ? ` · ${platY.length} 🏆` : ""}`, best ? `⭐ Jogo do ano: ${gameById(best.game_id)?.title} (${fmt(+best.rating)})` : "", genre ? `🎯 Gênero do ano: ${genre[0]}` : "", `${P.main[1]} ${P.main[2]}`].filter(Boolean).join("\n");
-  const actions = `${yearSelect()}<button class="btn primary" data-action="share-retro">${icon("share")} Copiar resumo</button>`;
-  const hero = pageHead("eu", `Retrospectiva ${y}`, yearEs.length ? `${games.length} ${games.length === 1 ? "jogo" : "jogos"}, ${fmtH(hours)} e ${ratedY.length} ${ratedY.length === 1 ? "nota" : "notas"} no seu ano.` : `Nada registrado em ${y} ainda.`, actions);
-  if (!yearEs.length) return `<div class="rt">${hero}${empty(`Avalie jogos e marque quando começou e zerou para montar a sua retrospectiva de ${y}.`)}</div>`;
-  return `<div class="rt">${hero}
-    <div class="dstrip">${rtStat(games.length, games.length === 1 ? "jogo jogado" : "jogos jogados")}${rtStat(fmtH(hours), "de jogo", hours >= 24 ? `≈ ${fmt(hours / 24)} dias seguidos` : "")}${rtStat(done.length, done.length === 1 ? "zerado" : "zerados", "", "ok")}${rtStat(ratedY.length, ratedY.length === 1 ? "avaliação" : "avaliações", avgR != null ? `média ${fmt(avgR)}` : "")}${platY.length ? rtStat(platY.length, platY.length === 1 ? "platina" : "platinas", "", "gold") : rtStat(reviews, reviews === 1 ? "review" : "reviews")}</div>
-    ${best ? rtGoty(gameById(best.game_id), "Seu jogo do ano", +best.rating, `${catChips(best) ? `<div class="cats">${catChips(best)}</div>` : ""}${(best.review || "").trim() && !best.review_spoiler ? `<q class="rt-q">${esc(best.review.trim().slice(0, 220))}${best.review.trim().length > 220 ? "…" : ""}</q>` : ""}${others(best.game_id).length ? `<span class="rt-note">O grupo deu ${fmt(avg(others(best.game_id).map((x) => +x.rating)))} em média.</span>` : ""}`) : ""}
-    ${ratedY.length >= 2 ? `<section class="rt-sec">${rtHead(`Seu top ${Math.min(5, ratedY.length)} de ${y}`)}<div class="rt-top" style="--cols:${Math.min(5, ratedY.length)}">${ratedY.slice(0, 5).map((e, i) => { const g = gameById(e.game_id); return g ? `<a href="#/jogo/${g.id}" class="rt-top-i">${cover(g, "", { link: false, inner: `<span class="pd-n r${i + 1}">${i + 1}</span>` })}<b>${esc(g.title)}</b><span>★ ${fmt(+e.rating)}</span></a>` : ""; }).join("")}</div></section>` : ""}
-    <div class="rt-two">
-      <section class="rt-sec">${rtHead(genre ? `Você foi de <em>${esc(genre[0])}</em>` : "Seus gêneros", genre ? `${Math.round((genre[1] / sum(gc.map(([, n]) => n))) * 100)}% dos seus jogos do ano` : "")}${donut(gc)}</section>
-      <section class="rt-sec">${rtHead(months[bestM] ? `<em>${MONTHS_FULL[bestM][0].toUpperCase() + MONTHS_FULL[bestM].slice(1)}</em> foi o seu mês` : "Mês a mês", months[bestM] ? `${months[bestM]} ${months[bestM] === 1 ? "registro" : "registros"} entre notas, jogos começados e zerados` : "")}${rtMonths(months)}</section>
-    </div>
-    <div class="rt-two ${platY.length > 4 ? "wide" : ""}"><section class="rt-persona"><span class="rt-kicker">Seu perfil gamer de ${y}</span><div class="rt-p-main"><span class="rt-p-ico">${em(P.main[1])}</span><div><h2>${P.main[2]}</h2><p>${P.main[3]}</p></div></div>
-      ${P.others.length ? `<div class="rt-p-others"><span>Também:</span>${P.others.map((p) => `<span class="tag">${em(p[1])} ${p[2]}</span>`).join("")}</div>` : ""}</section>
-    ${platY.length ? `<section class="rt-sec rt-gold">${rtHead(`${platY.length} ${platY.length === 1 ? "platina" : "platinas"} em ${y}`, hardest ? `A mais difícil: ${esc(gameById(hardest.game_id)?.title || "")} (${hardest.platinum_difficulty}/5 · ${DIFF[hardest.platinum_difficulty]})` : "")}
-      <div class="shelf-g">${platY.map((e) => { const g = gameById(e.game_id); return g ? `<div class="shelf-i">${cover(g, "plat-cv")}<small>${fmtDate(e.platinum_on)}</small></div>` : ""; }).join("")}</div></section>` : ""}</div>
-    ${cmp.length || worst ? `<div class="rt-two">
-      ${cmp.length ? `<section class="rt-sec">${rtHead("Você vs. o grupo", `Nos ${cmp.length} ${cmp.length === 1 ? "jogo" : "jogos"} que vocês avaliaram em comum`)}
-        <div class="rt-vs"><div><b class="${scoreClass(myCmp)}">${fmt(myCmp)}</b><span>sua média</span></div><i>×</i><div><b class="${scoreClass(grpCmp)}">${fmt(grpCmp)}</b><span>média do grupo</span></div></div>
-        <p class="rt-verdict">${Math.abs(myCmp - grpCmp) < 0.3 ? "Vocês pensam igualzinho." : myCmp > grpCmp ? "Você é mais generoso que a galera." : "Você é mais exigente que a galera."}</p>
-        ${diff && Math.abs(diff.e.rating - diff.oAvg) >= 1 ? `<p class="muted small">Onde mais discordou: <b>${esc(gameById(diff.e.game_id)?.title || "")}</b>. Você deu ${fmt(+diff.e.rating)}, o grupo ${fmt(diff.oAvg)}.</p>` : ""}</section>` : ""}
-      ${worst ? `<section class="rt-sec rt-low">${rtHead("A maior decepção")}<a href="#/jogo/${worst.game_id}" class="feature">${cover(gameById(worst.game_id), "c-md", { link: false })}<div><b class="feat-t">${esc(gameById(worst.game_id)?.title || "")}</b><span class="big-score q-low">★ ${fmt(+worst.rating)}</span><span class="muted small">Nem todo jogo é para todo mundo.</span></div></a></section>` : ""}
-    </div>` : ""}
+// tudo o que a retrospectiva mostra. scope: "eu" (tudo meu) ou "grupo" (só jogos avaliados; w = uma pessoa)
+function retroData(scope, w = "") {
+  const y = ui.year, mine = scope === "eu", uid = mine ? S.me.id : w, solo = !!uid;
+  const pool = (uid ? entriesBy(uid) : S.entries).filter((e) => gameById(e.game_id) && (mine || isRated(e)));
+  const rated = pool.filter((e) => isRated(e) && entryYear(e) === y);
+  const done = (mine ? pool : rated).filter((e) => e.status === "zerado" && inYear(zDate(e), y));
+  const plats = (uid ? entriesBy(uid) : S.entries).filter((e) => isPlat(e) && inYear(e.platinum_on, y) && gameById(e.game_id));
+  const es = mine ? uniqBy([...rated, ...done, ...pool.filter((e) => inYear(e.started_on, y)), ...plats], (e) => e.game_id) : rated;
+  const games = uniqBy(es.map((e) => gameById(e.game_id)), (g) => g.id), doneIds = new Set(done.map((e) => e.game_id)), platIds = new Set(plats.map((e) => e.game_id));
+  const hours = sum(es.map((e) => +e.hours || 0)), reviews = rated.filter((e) => (e.review || "").trim()).length, avgR = avg(rated.map((e) => +e.rating));
+  // ranking do ano
+  const by = new Map(); rated.forEach((e) => by.set(e.game_id, [...(by.get(e.game_id) || []), e]));
+  const top = [...by].map(([id, votes]) => { const r = votes.map((e) => +e.rating); return { g: gameById(id), votes, v: avg(r), s: weighted(r), h: sum(votes.map((e) => +e.hours || 0)), gap: Math.max(...r) - Math.min(...r) }; }).sort((a, b) => b.s - a.s || b.votes.length - a.votes.length || b.h - a.h);
+  // gêneros, cada um com um jogo de rosto diferente
+  const gc = genreCount(es), gT = sum(gc.map(([, n]) => n)), used = new Set(), rank = new Map(top.map((t, i) => [t.g.id, i]));
+  const genres = gc.slice(0, 5).map(([name, n]) => { const l = games.filter((g) => genresOf(g).includes(name)).sort((a, b) => (rank.get(a.id) ?? 99) - (rank.get(b.id) ?? 99)), g = l.find((x) => !used.has(x.id)) || l[0]; used.add(g?.id); return { name, n, pct: Math.round((n / gT) * 100), g }; });
+  // cada jogo entra em um mês só: quando foi zerado, platinado, começado ou avaliado
+  const when = (e) => [e.finished_on, isPlat(e) && e.platinum_on, e.started_on, e.updated_at].find((d) => inYear(d, y)) || `${y}-12`;
+  const months = Array.from({ length: 12 }, () => []);
+  uniqBy(es.slice().sort((a, b) => String(when(a)).localeCompare(String(when(b)))), (e) => e.game_id).forEach((e) => months[Math.min(11, Math.max(0, +String(when(e)).slice(5, 7) - 1))].push({ g: gameById(e.game_id), plat: platIds.has(e.game_id), done: doneIds.has(e.game_id) }));
+  const bestM = months.reduce((b, l, i) => (l.length > months[b].length ? i : b), 0);
+  const topM = months[bestM].length >= 2 && months.filter((l) => l.length === months[bestM].length).length === 1; // só é "o mais cheio" quando ganha sozinho
+  const most = es.filter((e) => +e.hours > 0).sort((a, b) => +b.hours - +a.hours)[0], first = done.filter((e) => inYear(e.finished_on, y)).sort((a, b) => String(a.finished_on).localeCompare(String(b.finished_on)))[0];
+  const hard = plats.filter((e) => e.platinum_difficulty).sort((a, b) => b.platinum_difficulty - a.platinum_difficulty)[0] || plats[0];
+  const low = top.length >= 3 ? top.slice().sort((a, b) => a.v - b.v)[0] : null, worst = low && low.v <= 7 && low.g.id !== top[0].g.id ? low : null;
+  const R = { scope, y, w, mine, solo, m: uid ? member(uid) : null, es, games, rated, done, doneIds, plats, hours, reviews, avgR, top, genres, months, bestM, topM, most, first, hard, worst };
+  if (solo) {
+    R.persona = persona({ zer: done.length, hours, genres: gc.length, avgR, reviews, plats: plats.length, n: rated.length });
+    const cmp = rated.map((e) => { const o = othersRated(e, uid); return o.length ? { e, o: avg(o.map((x) => +x.rating)) } : null; }).filter(Boolean);
+    if (cmp.length >= 2) R.vs = { n: cmp.length, me: avg(cmp.map((c) => +c.e.rating)), them: avg(cmp.map((c) => c.o)), diff: cmp.slice().sort((a, b) => Math.abs(b.e.rating - b.o) - Math.abs(a.e.rating - a.o))[0] };
+  } else {
+    const t = top.filter((x) => x.votes.length > 1).sort((a, b) => b.gap - a.gap)[0]; if (t?.gap >= 2) R.treta = t;
+    const per = S.members.map((m) => { const l = rated.filter((e) => e.user_id === m.id); return { m, n: l.length, z: l.filter((e) => doneIds.has(e.game_id) && e.status === "zerado").length, h: sum(l.map((e) => +e.hours || 0)), a: l.length >= 2 ? avg(l.map((e) => +e.rating)) : null, g: genreCount(l).length, r: l.filter((e) => (e.review || "").trim()).length }; }).filter((p) => p.n);
+    // empate premia todo mundo que empatou
+    const prize = (ic, t, q, f, show, low = false) => { const l = per.filter((p) => f(p) > 0); if (l.length < 2) return null; const vs = l.map(f), best = low ? Math.min(...vs) : Math.max(...vs); return { ic, t, q, rows: l.map((p) => ({ m: p.m, v: show(p), win: Math.abs(f(p) - best) < 0.05 })) }; };
+    R.awards = [prize("🧭", "Explorador", "Quem passou por mais gêneros", (p) => p.g, (p) => plural(p.g, "gênero", "gêneros")), prize("✍️", "Escritor", "Quem mais escreveu reviews", (p) => p.r, (p) => plural(p.r, "review", "reviews")), prize("😇", "Coração mole", "Quem deu as notas mais altas", (p) => p.a, (p) => `média ${fmt(p.a)}`), prize("🧐", "Crítico exigente", "Quem deu as notas mais baixas", (p) => p.a, (p) => `média ${fmt(p.a)}`, true), prize("⭐", "Avaliador", "Quem mais deu notas", (p) => p.n, (p) => plural(p.n, "nota", "notas")), prize("🏁", "Zerador", "Quem mais zerou jogos", (p) => p.z, (p) => plural(p.z, "zerado", "zerados")), prize("⏳", "Maratonista", "Quem jogou por mais tempo", (p) => p.h, (p) => fmtH(p.h))].filter((a) => a && a.rows.some((r) => !r.win));
+  }
+  return R;
+}
+const retroName = (R) => (R.m ? R.m.name : CONFIG.groupName);
+const retroText = (R) => [`🎮 ${R.mine ? "Minha retrospectiva" : "Retrospectiva"} ${R.y} · ${retroName(R)}`, `${plural(R.games.length, "jogo", "jogos")} · ${fmtH(R.hours)} · ${plural(R.done.length, "zerado", "zerados")} · ${plural(R.rated.length, "nota", "notas")}${R.plats.length ? ` · ${R.plats.length} 🏆` : ""}`, R.top[0] ? `⭐ Jogo do ano: ${R.top[0].g.title} (${fmt(R.top[0].v)})` : "", R.genres[0] ? `🎯 Gênero do ano: ${R.genres[0].name}` : "", R.persona ? `${R.persona.ic} ${R.persona.t}` : ""].filter(Boolean).join("\n");
+
+// parede de capas que desliza devagar atrás do ano
+function retroWall(games) {
+  const l = games.map(coverSrc).filter(Boolean).slice(0, 24); if (l.length < 3) return "";
+  return `<div class="rv-wall" aria-hidden="true">${Array.from({ length: 8 }, (_, c) => { const col = Array.from({ length: 4 }, (_, r) => `<img src="${esc(l[(c * 3 + r) % l.length])}" alt="" onerror="this.style.opacity=0">`).join(""); return `<div>${col}${col}</div>`; }).join("")}</div>`;
+}
+const votesRow = (votes) => `<span class="av-row">${votes.map((e) => `<span class="avs">${avatar(member(e.user_id), "xs")}${score(+e.rating)}</span>`).join("")}</span>`;
+
+/* ---------- a página ---------- */
+function viewRetro(scope) {
+  const w = scope === "grupo" ? groupWho() : "", R = retroData(scope, w), y = R.y, mine = R.mine, nm = R.m ? esc(R.m.name) : "", has = R.es.length > 0, open = has && !w && !retroSeen(scope, y);
+  ui.retroText = has ? retroText(R) : "";
+  const now = y === String(new Date().getFullYear()) && new Date().getMonth() < 11;
+  const sub = !has ? `Nada registrado em ${y} ainda.` : open ? (mine ? "O seu ano nos jogos, com a revelação do seu jogo do ano no final." : "Os números, os prêmios e o jogo do ano da galera.") : w ? `O ano de ${nm} nos jogos.` : `${now ? "O ano até aqui." : "Do primeiro ao último jogo do ano."}${mine ? "" : " Só jogos avaliados entram aqui."}`;
+  const hero = `<header class="phead rv-hero ${open ? "open" : ""}" style="${bgVar(R.top[0] && !open ? heroArt(R.top[0].g) || artUrl(R.top[0].g) : pageArt(scope))}">${has ? retroWall(R.games) : ""}<div class="phead-in"><div class="phead-t"><span class="kicker">${icon(mine ? "user" : "users")}${mine ? "Eu" : "Grupo"}</span><h1><small>Retrospectiva${w ? ` de ${nm}` : ""}</small> <span>${y}</span></h1><p>${sub}</p>
+      <div class="rv-a">${has ? `<button class="btn primary rv-play" data-action="retro-play" data-s="${scope}">${icon("play")} ${open ? "Assistir" : "Ver de novo"}</button>${open ? `<button class="btn" data-action="retro-skip" data-s="${scope}">Ver só o resumo</button>` : `<button class="btn" data-action="share-retro">${icon("share")} Copiar resumo</button>`}` : ""}${yearSelect()}</div></div></div></header>`;
+  const filter = scope === "grupo" && !open ? `<div class="dbar">${whoFilter()}</div>` : "";
+  if (!has) return `<div class="rt">${hero}${filter}${empty(mine ? `Avalie jogos e marque quando começou e zerou para montar a sua retrospectiva de ${y}.` : `Nenhuma avaliação em ${y}.`)}</div>`;
+  if (open) return `<div class="rt">${hero}</div>`;
+  const sec = (t, sub, body, cls = "") => `<section class="rv-sec ${cls}"><header class="rv-h"><h2>${t}</h2>${sub ? `<p>${sub}</p>` : ""}</header>${body}</section>`;
+  const nums = [[fmtInt(R.games.length), R.games.length === 1 ? "jogo" : "jogos"], [Math.round(R.hours).toLocaleString("pt-BR"), "horas nesses jogos"], [R.done.length, R.done.length === 1 ? "zerado" : "zerados"], [R.rated.length, R.rated.length === 1 ? "nota" : "notas"], ...(R.plats.length ? [[R.plats.length, R.plats.length === 1 ? "platina" : "platinas", "gold"]] : R.avgR != null ? [[fmt(R.avgR), "nota média", "gold"]] : [])];
+  const g1 = R.top[0], e1 = mine ? g1?.votes[0] : null, q = mine && (e1?.review || "").trim() && !e1.review_spoiler ? e1.review.trim() : "";
+  const goty = g1 ? `<section class="rv-goty" style="${bgVar(heroArt(g1.g) || artUrl(g1.g))}"><div class="rv-goty-t"><span class="rv-k">${icon("trophy")} ${mine ? "Seu jogo do ano" : w ? `Jogo do ano de ${nm}` : "Jogo do ano da galera"}</span><a href="#/jogo/${g1.g.id}" aria-label="${esc(g1.g.title)}">${gameLogo(g1.g, "h2")}</a><b class="rv-star">★ ${fmt(g1.v)}</b>${q ? `<q>${esc(q.slice(0, 200))}${q.length > 200 ? "…" : ""}</q>` : mine && catChips(e1) ? `<div class="cats">${catChips(e1)}</div>` : !R.solo ? votesRow(g1.votes) : ""}</div></section>` : "";
+  const rk = (x, i) => `<a href="#/jogo/${x.g.id}" class="rv-rk" style="${bgVar(artUrl(x.g))}">${cover(x.g, "", { link: false })}<span><i>${i}</i><b>${esc(x.g.title)}</b><em>★ ${fmt(x.v)}${R.solo ? "" : ` <small>${plural(x.votes.length, "voto", "votos")}</small>`}</em></span></a>`;
+  const rest = R.top.slice(1, 10), tops = rest.length ? `<div class="rv-rks">${rest.slice(0, 4).map((x, i) => rk(x, i + 2)).join("")}</div>${rest.length > 4 ? `<div class="rv-rks sm">${rest.slice(4).map((x, i) => rk(x, i + 6)).join("")}</div>` : ""}` : "";
+  const film = R.months.flatMap((l, i) => l.map((x, k) => ({ ...x, i, first: !k }))), cols = Math.max(6, Math.ceil(film.length / Math.ceil(film.length / 12)));
+  const cal = `<div class="rv-cal" style="--n:${cols}">${film.map((x, n) => `<div class="${R.topM && x.i === R.bestM ? "best" : ""} ${x.first ? "" : "cont"} ${n % cols ? "" : "ini"}"><b>${cap1(MONTHS_FULL[x.i])}</b>${cover(x.g, "", { inner: x.plat ? `<span class="cv-plat" title="Platinado">${em("🏆")}</span>` : "" })}</div>`).join("")}</div>`;
+  const gen = R.genres.length ? sec(`O ano foi de ${esc(R.genres[0].name)}`, `${R.genres[0].pct}% ${mine ? "do que você jogou" : "dos jogos avaliados"}`, `<div class="rv-gen">${R.genres.map((x) => `<div style="flex-grow:${x.n};${x.g ? bgVar(artUrl(x.g)) : ""}"><b>${esc(x.name)}</b><span>${x.pct}%</span></div>`).join("")}</div>`) : "";
+  const per = R.persona ? `<section class="rv-per"><span class="rv-medal">${em(R.persona.ic)}</span><div><span class="rv-k">${mine ? "O seu título" : "O título"} de ${y}</span><h2>${R.persona.t}</h2><p>${R.persona.d}</p>${R.persona.others.length ? `<div class="chips">${R.persona.others.map((p) => `<span class="tag">${em(p[1])} ${p[2]}</span>`).join("")}</div>` : ""}</div></section>` : "";
+  const vs = R.vs ? `<section class="rv-vs"><div>${avatar(R.m, "lg")}<b>${fmt(R.vs.me)}</b><span>${mine ? "sua média" : `média de ${nm}`}</span></div><i>×</i><div><span class="rv-g">${icon("users")}</span><b>${fmt(R.vs.them)}</b><span>resto do grupo</span></div><p>${Math.abs(R.vs.me - R.vs.them) < 0.3 ? "Notas quase iguais" : R.vs.me > R.vs.them ? `${mine ? "Você" : nm} foi mais generoso` : `${mine ? "Você" : nm} foi mais exigente`} nos ${R.vs.n} jogos em comum.</p></section>` : "";
+  // prêmios: um quadro por pessoa, com tudo o que ela levou
+  const won = R.awards?.length ? S.members.map((m) => ({ m, l: R.awards.filter((a) => a.rows.some((r) => r.win && r.m.id === m.id)) })).filter((x) => x.l.length).sort((a, b) => b.l.length - a.l.length) : [];
+  const prizes = won.length ? sec("Os premiados", "", `<div class="rv-won">${won.map(({ m, l }) => `<article style="--pc:${safeColor(m.color)};${bgVar(memberBanner(m))}"><a href="#/membro/${m.id}" class="rv-won-m">${avatar(m, "lg")}<span><b>${esc(m.name)}</b><small>${plural(l.length, "prêmio", "prêmios")}</small></span></a><ul>${l.map((a) => `<li><span>${em(a.ic)}</span><b>${a.t}</b><small>${a.rows.find((r) => r.m.id === m.id).v}</small></li>`).join("")}</ul></article>`).join("")}</div>`) : "";
+  const who = (e) => (R.solo ? "" : `${esc(member(e.user_id).name)}, `), G = (e) => gameById(e.game_id);
+  const mo = uniqBy([R.treta && [R.treta.g, "Maior treta", `${fmt(R.treta.gap)} pontos de diferença`], R.first && [G(R.first), "Primeiro zerado do ano", who(R.first) + fmtDate(R.first.finished_on)], R.most && [G(R.most), "Mais tempo de jogo", who(R.most) + hrs(+R.most.hours)], R.hard && [G(R.hard), R.plats.length > 1 ? "Platina mais difícil" : "Platina do ano", who(R.hard) + (R.hard.platinum_difficulty ? `${R.hard.platinum_difficulty}/5, ${DIFF[R.hard.platinum_difficulty].toLowerCase()}` : fmtDate(R.hard.platinum_on))], R.vs && Math.abs(R.vs.diff.e.rating - R.vs.diff.o) >= 1 && [G(R.vs.diff.e), "Onde mais discordou do grupo", `${fmt(+R.vs.diff.e.rating)} contra ${fmt(R.vs.diff.o)}`], R.worst && [R.worst.g, "Maior decepção", `★ ${fmt(R.worst.v)}`]].filter((x) => x && x[0]), (x) => x[0].id);
+  const moments = mo.length ? sec("Momentos", "", `<div class="rv-mo ${mo.length > 4 ? "tri" : ""}">${mo.map(([g, k, v]) => `<a href="#/jogo/${g.id}" style="${bgVar(artUrl(g) || coverSrc(g))}"><small>${k}</small><b>${esc(g.title)}</b><span>${v}</span></a>`).join("")}</div>`) : "";
+  return `<div class="rt">${hero}${filter}
+    <div class="rv-nums">${nums.map(([v, l, c = ""]) => `<div class="${c}"><b>${v}</b><span>${l}</span></div>`).join("")}</div>
+    ${goty || tops ? `<div class="rv-topw">${goty}${tops}</div>` : ""}
+    ${sec(R.topM ? `${cap1(MONTHS_FULL[R.bestM])} foi o mês mais cheio` : "O ano em capas", `Cada capa é um jogo ${mine ? "do seu ano" : "avaliado"}, no mês em que foi zerado, começado ou avaliado.`, cal)}
+    ${per || vs ? `<div class="rv-two">${per}${vs}</div>` : ""}${prizes}${gen}${moments}
   </div>`;
+}
+const viewMyRetro = () => viewRetro("eu");
+const viewGroupRetro = () => viewRetro("grupo");
+// convite no Perfil e no Painel do grupo, só na temporada e até a pessoa assistir
+function retroCall(scope) {
+  const y = retroSeason(); if (!y || retroSeen(scope, y)) return "";
+  const keep = ui.year; ui.year = y; const R = retroData(scope); ui.year = keep;
+  if (R.games.length < 2) return "";
+  return `<section class="rv-call">${retroWall(R.games)}<div><b>${scope === "eu" ? `A sua retrospectiva de ${y} chegou` : `A retrospectiva da galera chegou`}</b><span>${scope === "eu" ? "O seu ano nos jogos, cena por cena." : `Os prêmios e o jogo do ano de ${y}.`}</span></div><button class="btn primary" data-action="retro-play" data-s="${scope}" data-y="${y}">${icon("play")} Assistir</button></section>`;
 }
 
-function viewGroupRetro() {
-  const y = ui.year, w = groupWho(), N = S.members.length;
-  const rs = ratedEntries().filter((e) => entryYear(e) === y);
-  const done = rs.filter((e) => e.status === "zerado" && inYear(zDate(e), y));
-  const plats = S.entries.filter((e) => isPlat(e) && (!w || e.user_id === w) && inYear(e.platinum_on, y));
-  const games = uniqBy(rs.map((e) => gameById(e.game_id)).filter(Boolean), (g) => g.id);
-  const hours = sum(rs.map((e) => +e.hours || 0)), reviews = rs.filter((e) => (e.review || "").trim()).length;
-  const votes = (g) => rs.filter((e) => e.game_id === g.id);
-  const yScore = (g) => weighted(votes(g).map((e) => +e.rating));
-  const yAvg = (g) => avg(votes(g).map((e) => +e.rating));
-  const goty = games.slice().sort((a, b) => yScore(b) - yScore(a) || votes(b).length - votes(a).length);
-  const gc = genreCount(rs), genre = gc[0];
-  const months = monthActivity(rs, y), bestM = months.indexOf(Math.max(...months));
-  const name = w ? member(w).name : CONFIG.groupName;
-  ui.retroText = [`🎮 Retrospectiva ${y} · ${name}`, `${rs.length} avaliações · ${games.length} jogos · ${done.length} zerados · ${fmtH(hours)}${plats.length ? ` · ${plats.length} 🏆` : ""}`, goty[0] ? `🏆 Jogo do ano: ${goty[0].title} (${fmt(yAvg(goty[0]))})` : "", genre ? `🎯 Gênero do ano: ${genre[0]}` : ""].filter(Boolean).join("\n");
-  const actions = `${yearSelect()}<button class="btn primary" data-action="share-retro">${icon("share")} Copiar resumo</button>`;
-  const hero = pageHead("grupo", `Retrospectiva ${y}${w ? ` de ${esc(name)}` : ""}`, rs.length ? `${rs.length} ${rs.length === 1 ? "avaliação" : "avaliações"} em ${games.length} ${games.length === 1 ? "jogo" : "jogos"}${w ? "" : `, de ${N} ${N === 1 ? "membro" : "membros"}`}. Só jogos avaliados entram aqui.` : `Ninguém avaliou jogos em ${y} ainda.`, actions);
-  if (!rs.length) return `<div class="rt">${hero}<div class="dbar">${whoFilter()}</div>${empty(`Nenhuma avaliação em ${y}.`)}</div>`;
-  // prêmios da galera (só com o grupo todo)
-  const per = S.members.map((m) => { const mine = rs.filter((e) => e.user_id === m.id); return { m, n: mine.length, z: mine.filter((e) => done.includes(e)).length, h: sum(mine.map((e) => +e.hours || 0)), a: avg(mine.map((e) => +e.rating)), g: genreCount(mine).length, r: mine.filter((e) => (e.review || "").trim()).length }; });
-  const top = (f, ok = (p) => f(p) > 0) => per.filter(ok).sort((a, b) => f(b) - f(a))[0];
-  const soft = top((p) => p.a, (p) => p.n >= 2), hard = top((p) => -p.a, (p) => p.n >= 2 && p !== soft);
-  const awards = w || N < 2 ? [] : [["⭐", "Mais avaliações", top((p) => p.n), (p) => `${p.n} jogos`], ["🏁", "Mais zerados", top((p) => p.z), (p) => `${p.z} zerados`], ["⏳", "Maratonista", top((p) => p.h), (p) => fmtH(p.h)], ["😇", "Coração mole", soft, (p) => `média ${fmt(p.a)}`], ["🧐", "Crítico exigente", hard, (p) => `média ${fmt(p.a)}`], ["🧭", "Explorador", top((p) => p.g), (p) => `${p.g} gêneros`], ["✍️", "Escritor", top((p) => p.r), (p) => `${p.r} ${p.r === 1 ? "review" : "reviews"}`]].filter(([, , p]) => p).slice(0, 6);
-  const treta = games.filter((g) => votes(g).length > 1).map((g) => { const r = votes(g).map((e) => +e.rating); return { g, s: Math.max(...r) - Math.min(...r) }; }).sort((a, b) => b.s - a.s)[0];
-  const popular = games.slice().sort((a, b) => votes(b).length - votes(a).length)[0];
-  const g1 = goty[0];
-  return `<div class="rt">${hero}<div class="dbar">${whoFilter()}</div>
-    <div class="dstrip">${rtStat(rs.length, rs.length === 1 ? "avaliação" : "avaliações", `média ${fmt(avg(rs.map((e) => +e.rating)))}`)}${rtStat(games.length, games.length === 1 ? "jogo diferente" : "jogos diferentes")}${rtStat(done.length, done.length === 1 ? "zerado" : "zerados", "", "ok")}${rtStat(fmtH(hours), "de jogo", hours >= 24 ? `≈ ${fmt(hours / 24)} dias seguidos` : "")}${plats.length ? rtStat(plats.length, plats.length === 1 ? "platina" : "platinas", "", "gold") : rtStat(reviews, reviews === 1 ? "review" : "reviews")}</div>
-    ${g1 ? rtGoty(g1, `Jogo do ano ${w ? `de ${esc(name)}` : "do grupo"}`, yAvg(g1), `<div class="rt-voters">${votes(g1).map((e) => `<span class="avs">${avatar(member(e.user_id), "xs")}${score(+e.rating)}</span>`).join("")}</div><span class="rt-note">${votes(g1).length} ${votes(g1).length === 1 ? "voto" : "votos"}${w ? "" : ` · média de quem votou`}</span>`) : ""}
-    ${goty.length >= 2 ? `<section class="rt-sec">${rtHead(`Top ${topN(goty.length)} de ${y}`)}<div class="cgrid fixed5" style="--cols:${Math.min(5, topN(goty.length))}">${goty.slice(0, topN(goty.length)).map((g, i) => `<article class="ccard">${cover(g, "", { inner: `<span class="pd-n r${i + 1}">${i + 1}</span><span class="cv-score">★ ${fmt(yAvg(g))}</span>` })}<a href="#/jogo/${g.id}" class="cc-t">${esc(g.title)}</a><span class="cc-s">${votes(g).length} ${votes(g).length === 1 ? "voto" : "votos"}</span></article>`).join("")}</div></section>` : ""}
-    ${awards.length ? `<section class="rt-sec">${rtHead("Prêmios da galera", "Quem mandou bem em cada categoria")}<div class="rt-awards" style="--cols:${awards.length}">${awards.map(([ic, t, p, f]) => `<a href="#/membro/${p.m.id}" class="rt-aw"><span class="rt-aw-i">${em(ic)}</span><small>${t}</small>${avatar(p.m, "lg")}<b>${esc(p.m.name)}</b><span>${f(p)}</span></a>`).join("")}</div></section>` : ""}
-    <div class="rt-two">
-      ${treta && treta.s >= 2 ? `<section class="rt-sec">${rtHead("A maior treta", `As notas variaram ${fmt(treta.s)} pontos`)}<a href="#/jogo/${treta.g.id}" class="feature">${cover(treta.g, "c-md", { link: false })}<div><b class="feat-t">${esc(treta.g.title)}</b><span class="av-row">${votes(treta.g).map((e) => `<span class="avs">${avatar(member(e.user_id), "xs")}${score(+e.rating)}</span>`).join("")}</span></div></a></section>` : ""}
-      ${popular && votes(popular).length >= 2 ? `<section class="rt-sec">${rtHead("O jogo da galera", `${votes(popular).length} ${w ? "avaliações" : "pessoas avaliaram"}`)}<a href="#/jogo/${popular.id}" class="feature">${cover(popular, "c-md", { link: false })}<div><b class="feat-t">${esc(popular.title)}</b><span class="big-score">★ ${fmt(avg(votes(popular).map((e) => +e.rating)))}</span><span class="av-row">${votes(popular).map((e) => avatar(member(e.user_id), "xs")).join("")}</span></div></a></section>` : ""}
-      <section class="rt-sec">${rtHead(genre ? `O ano foi de <em>${esc(genre[0])}</em>` : "Gêneros", genre ? `${Math.round((genre[1] / sum(gc.map(([, n]) => n))) * 100)}% dos jogos avaliados` : "")}${donut(gc)}</section>
-      <section class="rt-sec">${rtHead(months[bestM] ? `<em>${MONTHS_FULL[bestM][0].toUpperCase() + MONTHS_FULL[bestM].slice(1)}</em> foi o mês mais ativo` : "Mês a mês")}${rtMonths(months)}</section>
-    </div>
-  </div>`;
+/* ---------- a apresentação em tela cheia ---------- */
+function retroScenes(R) {
+  const { y, mine, solo } = R, nm = R.m ? esc(R.m.name) : "", you = mine ? "Você" : solo ? nm : "A galera", L = [];
+  const i = (d, html, cls = "", tag = "p") => `<${tag} class="sh-i ${cls}" style="--d:${d}s">${html}</${tag}>`;
+  const big = (d, n, cls = "") => i(d, `<span data-n="${Math.round(n)}">${Math.round(n).toLocaleString("pt-BR")}</span>`, `sh-big ${cls}`, "b");
+  const add = (cls, ms, art, html, more = {}) => L.push({ cls, ms, art: art ? heroArt(art) || artUrl(art) : "", html, ...more });
+  const cv = (g, d, cls = "", inner = "") => `<span class="sh-i pop ${cls}" style="--d:${d.toFixed(2)}s">${cover(g, "", { link: false, inner })}</span>`;
+  const G = (e) => gameById(e.game_id), wall = retroWall(R.games);
+  // abertura
+  add("open", 4600, null, `${solo ? i(0.2, avatar(R.m, "xl"), "", "div") : i(0.2, S.members.map((m) => avatar(m, "lg")).join(""), "sh-avs", "div")}${i(0.5, "Retrospectiva", "sh-k")}${i(0.8, y, "sh-year", "h2")}${i(1.5, mine ? `${esc(R.m.name)}, este foi o seu ano.` : solo ? `Este foi o ano de ${nm}.` : "Este foi o ano da galera.", "sh-l")}`, { wall });
+  // os jogos
+  const gs = R.games.slice().sort((a, b) => R.doneIds.has(b.id) - R.doneIds.has(a.id)).slice(0, 21), nz = new Set(R.done.map((e) => e.game_id)).size;
+  add("games", nz ? 7200 : 5200, null, `${i(0.1, mine ? "Você passou por" : `${you} avaliou`, "sh-l")}<div class="sh-row">${big(0.3, R.games.length)}${i(0.5, R.games.length === 1 ? "jogo" : "jogos", "sh-u", "span")}</div><div class="sh-fan" style="--n:${gs.length}">${gs.map((g, k) => cv(g, 0.9 + k * 0.07, nz && !R.doneIds.has(g.id) ? "dim" : "")).join("")}</div>${nz ? i(3.4, `${nz === 1 ? "<b>1</b> chegou" : `<b>${nz}</b> chegaram`} ao fim.`, "sh-l") : ""}`);
+  // as horas
+  if (R.hours >= 10) add("hours left", 6400, G(R.most), `${i(0.1, "Esses jogos somam", "sh-l")}<div class="sh-row">${big(0.3, R.hours)}${i(0.6, "horas", "sh-u", "span")}</div>${R.hours >= 48 ? i(1.8, `São <b>${Math.round(R.hours / 24)} dias</b> sem parar.`, "sh-l") : ""}${R.es.length > 1 ? `<div class="sh-i sh-feat" style="--d:3s">${cover(G(R.most), "", { link: false })}<span><small>Quem mais tomou tempo${solo ? "" : `, com ${esc(member(R.most.user_id).name)}`}</small><b>${esc(G(R.most).title)}</b><em>${hrs(+R.most.hours)}</em></span></div>` : ""}`);
+  // o gênero
+  if (R.genres[0]) add("genre", 6000, R.genres[0].g, `${i(0.1, mine ? "O seu ano foi de" : "O ano foi de", "sh-l")}${i(0.5, esc(R.genres[0].name), "sh-word", "h2")}<div class="sh-bars">${R.genres.map((x, k) => `<div class="sh-i" style="--d:${1.2 + k * 0.18}s"><span>${esc(x.name)}</span><i><u style="width:${(x.n / R.genres[0].n) * 100}%"></u></i><b>${x.pct}%</b></div>`).join("")}</div>`);
+  // o mês
+  const mg = R.months[R.bestM]; if (R.topM && R.games.length > mg.length) add("month", 6200, mg.find((x) => x.g.id !== R.top[0]?.g.id)?.g || mg[0].g, `${i(0.1, "O mês mais cheio foi", "sh-l")}${i(0.5, cap1(MONTHS_FULL[R.bestM]), "sh-word", "h2")}<div class="sh-ms">${R.months.map((l, k) => `<div class="sh-i ${k === R.bestM ? "on" : ""}" style="--d:${(1.1 + k * 0.06).toFixed(2)}s"><i style="height:${Math.max(3, (l.length / mg.length) * 100)}%"></i><small>${MONTHS[k]}</small></div>`).join("")}</div><div class="sh-line">${mg.slice(0, 6).map((x, k) => cv(x.g, 2.2 + k * 0.12)).join("")}</div>`);
+  // platinas
+  if (R.plats.length) add("plat gold", 5600, G(R.hard), `<span class="sh-i pop rv-medal" style="--d:.2s">${em("🏆")}</span><div class="sh-row">${big(0.5, R.plats.length, "gold")}${i(0.7, R.plats.length === 1 ? "platina" : "platinas", "sh-u", "span")}</div><div class="sh-line">${R.plats.slice(0, 6).map((e, k) => cv(G(e), 1.3 + k * 0.15)).join("")}</div>${R.plats.length > 1 && R.hard.platinum_difficulty ? i(2.6, `A mais difícil foi <b>${esc(G(R.hard).title)}</b>.`, "sh-l") : R.plats.length === 1 ? i(2.2, `<b>${esc(G(R.hard).title)}</b>${solo ? "" : `, de ${esc(member(R.hard.user_id).name)}`}, em ${fmtDate(R.hard.platinum_on)}.`, "sh-l") : ""}`);
+  // decepção
+  if (R.worst) add("worst left", 5200, R.worst.g, `${i(0.1, "Mas nem tudo foi festa.", "sh-l")}${i(1.1, "A maior decepção", "sh-k")}${i(1.5, esc(R.worst.g.title), "sh-word s", "h2")}${i(2.2, `★ ${fmt(R.worst.v)}`, "sh-star low", "b")}`);
+  // eu x grupo, ou a treta
+  if (R.vs && R.vs.n >= 3) add("vs", 6000, G(R.vs.diff.e), `${i(0.1, `${mine ? "Você" : nm} e o resto do grupo`, "sh-l")}<div class="sh-vs"><div class="sh-i" style="--d:.5s">${avatar(R.m, "xl")}<b>${fmt(R.vs.me)}</b><small>${mine ? "sua média" : "média"}</small></div><div class="sh-i" style="--d:.8s"><span class="rv-g">${icon("users")}</span><b>${fmt(R.vs.them)}</b><small>média deles</small></div></div>${Math.abs(R.vs.diff.e.rating - R.vs.diff.o) >= 1 ? i(2.2, `Onde mais discordaram: <b>${esc(G(R.vs.diff.e).title)}</b>, ${fmt(+R.vs.diff.e.rating)} contra ${fmt(R.vs.diff.o)}.`, "sh-l") : i(2.2, "Quase nunca discordaram.", "sh-l")}`);
+  if (R.treta) add("vs", 6200, R.treta.g, `${i(0.1, "A maior treta do ano", "sh-l")}${i(0.5, esc(R.treta.g.title), "sh-word s", "h2")}<div class="sh-vs">${R.treta.votes.slice().sort((a, b) => b.rating - a.rating).slice(0, 5).map((e, k) => `<div class="sh-i" style="--d:${1.4 + k * 0.5}s">${avatar(member(e.user_id), "xl")}<b>${fmt(+e.rating)}</b><small>${esc(member(e.user_id).name)}</small></div>`).join("")}</div>`);
+  // prêmios: os indicados aparecem e, depois da pausa, o vencedor acende
+  (R.awards || []).forEach((a) => add("award", 5600, null, `<span class="sh-i pop rv-medal" style="--d:.1s">${em(a.ic)}</span>${i(0.4, `Prêmio ${a.t}`, "sh-word s", "h2")}${i(0.8, a.q, "sh-l")}<div class="sh-nom">${a.rows.slice(0, 6).map((r, k) => `<div class="sh-i ${r.win ? "win" : "lose"}" style="--d:${(1.2 + k * 0.2).toFixed(1)}s">${avatar(r.m, "xl")}<b>${esc(r.m.name)}</b><small>${r.v}</small></div>`).join("")}</div>`, { late: memberBanner(a.rows.find((r) => r.win).m) }));
+  // o título da pessoa
+  if (R.persona) add("persona", 5400, null, `<div class="sh-bg" style="${bgVar(memberBanner(R.m))}"></div>${i(0.1, mine ? "E o seu título de " + y + " é" : `O título de ${nm} é`, "sh-l")}<span class="sh-i pop rv-medal xl" style="--d:1s">${em(R.persona.ic)}</span>${i(1.5, R.persona.t, "sh-word", "h2")}${i(2.2, R.persona.d, "sh-l")}`);
+  // contagem até o segundo lugar
+  const cd = R.top.slice(1, 10); if (cd.length >= 2) { const n = cd.length, st = n > 5 ? 0.6 : 0.9; add("count", 2600 + n * st * 1000, null, `${i(0.1, mine ? "Os seus melhores do ano" : solo ? `Os melhores de ${nm}` : "Os melhores da galera", "sh-l")}<div class="sh-cd" style="--n:${n}">${cd.map((x, k) => `<div class="sh-i pop" style="--d:${(0.7 + (n - 1 - k) * st).toFixed(2)}s">${cover(x.g, "", { link: false, inner: `<span class="pd-n r${k + 2}">${k + 2}</span>` })}<b>${esc(x.g.title)}</b><em>★ ${fmt(x.v)}${solo ? "" : ` <small>${plural(x.votes.length, "voto", "votos")}</small>`}</em></div>`).join("")}</div>`); }
+  // jogo do ano
+  const g1 = R.top[0]; if (g1) add("goty", 9000, g1.g, `<p class="sh-pre">${mine ? "E o seu jogo do ano é" : solo ? `E o jogo do ano de ${nm} é` : "E o jogo do ano da galera é"}</p><div class="sh-gt">${i(2.7, cover(g1.g, "", { link: false }), "pop", "div")}<div>${i(3, `${icon("trophy")} Jogo do ano de ${y}`, "sh-k")}${i(3.2, gameLogo(g1.g, "h2"), "", "div")}${i(3.7, `★ ${fmt(g1.v)}`, "sh-star", "b")}${solo ? "" : i(4.2, votesRow(g1.votes), "", "div")}</div></div>`, { conf: 2750 });
+  // fim
+  const facts = [plural(R.games.length, "jogo", "jogos"), R.hours >= 1 ? fmtH(R.hours) : "", R.done.length ? plural(R.done.length, "zerado", "zerados") : "", R.plats.length ? plural(R.plats.length, "platina", "platinas") : "", R.genres[0] ? esc(R.genres[0].name) : ""].filter(Boolean);
+  add("end", 0, null, `<div class="sh-card">${g1 ? i(0.1, cover(g1.g, "", { link: false }), "", "div") : ""}<div>${i(0.2, `Retrospectiva de ${esc(retroName(R))}`, "sh-k")}${i(0.3, y, "sh-year", "h2")}${i(0.5, facts.map((f) => `<span class="nw">${f}</span>`).join(" · "), "sh-l")}${R.top.length ? `<ol class="sh-i" style="--d:.7s">${R.top.slice(0, 5).map((x) => `<li><b>${esc(x.g.title)}</b><em>★ ${fmt(x.v)}</em></li>`).join("")}</ol>` : ""}${R.persona ? i(0.9, `${em(R.persona.ic)} ${R.persona.t}`, "sh-t") : ""}</div></div>
+    <div class="sh-i sh-btns" style="--d:1.1s"><button class="btn primary" data-show="page">Ver o resumo completo</button><button class="btn" data-show="again">${icon("clock")} Ver de novo</button><button class="btn" data-show="copy">${icon("share")} Copiar resumo</button></div>`, { wall });
+  return L;
 }
+let show = null;
+function closeShow(back = true) {
+  if (!show) return; const s = show; show = null; clearTimeout(s.t); s.el.remove(); document.body.classList.remove("showing"); $app().forEach((x) => (x.inert = false));
+  if (back && history.state?.show) history.back();
+  render(); s.from?.isConnected && s.from.focus();
+}
+const $app = () => [$top, $main].filter(Boolean);
+function openRetro(scope, from) {
+  if (show) return; const w = scope === "grupo" && /^#\/retro/.test(location.hash) && S.members.some((m) => m.id === ui.who) ? ui.who : "";
+  ui.whoActive = w; const R = retroData(scope, w), L = retroScenes(R), y = R.y, calm = matchMedia("(prefers-reduced-motion: reduce)").matches; ui.whoActive = "";
+  if (!R.es.length) return;
+  ui.retroText = retroText(R);
+  const el = document.createElement("div"); el.className = "show"; el.dataset.area = scope; el.tabIndex = -1;
+  el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", `Retrospectiva ${y}`);
+  el.innerHTML = `<div class="sh-stage" aria-live="polite"></div><button class="sh-nav prev" data-show="prev" aria-label="Cena anterior">${icon("back")}</button><button class="sh-nav next" data-show="next" aria-label="Próxima cena">${icon("chev")}</button>
+    <div class="sh-top"><div class="sh-seg">${L.map(() => "<i><u></u></i>").join("")}</div><div class="sh-bar"><span>${MARK} Retrospectiva ${y}</span><button class="ibtn" data-show="pause" aria-label="Pausar">${icon("pause")}</button><button class="ibtn" data-show="close" aria-label="Fechar">${icon("x")}</button></div></div>`;
+  document.body.append(el); document.body.classList.add("showing"); $app().forEach((x) => (x.inert = true)); history.pushState({ show: 1 }, ""); el.focus();
+  show = { el, from, i: -1, t: 0 };
+  const stage = el.firstChild, segs = [...el.querySelectorAll(".sh-seg i")];
+  const pause = (on = !el.classList.contains("paused")) => { el.classList.toggle("paused", on); const b = el.querySelector("[data-show=pause]"); b.innerHTML = icon(on ? "play" : "pause"); b.setAttribute("aria-label", on ? "Continuar" : "Pausar"); };
+  const go = (n) => {
+    if (!show || n < 0 || n >= L.length) return; clearTimeout(show.t); show.i = n; const s = L[n]; pause(false);
+    const sc = document.createElement("section"); sc.className = `sh-s ${s.cls.replace(/\S+/g, "s-$&")}`; sc.innerHTML = `${s.art ? `<div class="sh-bg" style="${bgVar(s.art)}"></div>` : ""}${s.late ? `<div class="sh-bg late" style="${bgVar(s.late)}"></div>` : ""}${s.wall || ""}<div class="sh-in">${s.html}</div>`;
+    const old = [...stage.children]; stage.append(sc); setTimeout(() => old.forEach((o) => o.remove()), 550);
+    segs.forEach((x, k) => { x.className = k < n ? "ok" : k === n ? "on" : ""; x.firstChild.style.animationDuration = `${s.ms || 1}ms`; });
+    el.classList.toggle("last", n === L.length - 1); el.classList.toggle("first", !n);
+    if (!calm) sc.querySelectorAll("[data-n]").forEach((x) => { const to = +x.dataset.n, t0 = performance.now() + 350, step = (t) => { const k = Math.min(1, Math.max(0, (t - t0) / 1300)); x.textContent = Math.round(to * (1 - (1 - k) ** 4)).toLocaleString("pt-BR"); if (k < 1 && x.isConnected) requestAnimationFrame(step); }; x.textContent = "0"; requestAnimationFrame(step); });
+    if (s.conf && !calm) { const c = document.createElement("div"), cs = ["#e9b44c", "#a78bfa", "#eeedf3", "#5ea2f0"]; c.className = "sh-conf"; c.style.setProperty("--w", `${s.conf}ms`); c.innerHTML = Array.from({ length: 70 }, (_, k) => `<i style="left:${Math.round(Math.random() * 100)}%;--x:${Math.round((Math.random() - 0.5) * 160)}px;--r:${Math.round(360 + Math.random() * 900)}deg;--d:${(Math.random() * 1.4).toFixed(2)}s;--s:${(2.6 + Math.random() * 2).toFixed(1)}s;background:${cs[k % 4]}"></i>`).join(""); sc.append(c); }
+    if (n === L.length - 1 && !w) markRetro(scope, y);
+    const nx = L[n + 1]?.art || L[n + 1]?.late; if (nx) new Image().src = nx; // a próxima arte já chega pronta
+  };
+  el.addEventListener("animationend", (ev) => { if (ev.target.matches(".sh-seg .on u") && show && L[show.i].ms) go(show.i + 1); });
+  el.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-show]"); if (!b) return; ev.stopPropagation();
+    const a = b.dataset.show;
+    if (a === "next") go(show.i + 1); else if (a === "prev") go(Math.max(0, show.i - 1)); else if (a === "pause") pause(); else if (a === "again") go(0); else if (a === "copy") copy(ui.retroText, "Resumo copiado! Cole no grupo de vocês.");
+    else if (a === "page") { ui.year = y; history.replaceState(null, "", scope === "eu" ? "#/eu/retro" : "#/retro"); closeShow(false); scrollTo(0, 0); } else closeShow();
+  });
+  show.key = (ev) => { const k = ev.key; if (k === "Escape") closeShow(); else if (k === "ArrowRight") go(show.i + 1); else if (k === "ArrowLeft") go(Math.max(0, show.i - 1)); else if (k === " " && !ev.target.closest?.("button")) pause(); else return; ev.preventDefault(); ev.stopPropagation(); };
+  show.hide = () => document.hidden && pause(true);
+  go(0);
+}
+document.addEventListener("keydown", (ev) => show?.key?.(ev), true);
+document.addEventListener("visibilitychange", () => show?.hide?.());
+window.addEventListener("popstate", () => closeShow(false));
 
 /* ============================ METAS (pessoais e do grupo) ============================ */
 const GOAL_KINDS = [["zerar", "Zerar jogos", "🏁", "zerados"], ["avaliar", "Avaliar jogos", "⭐", "avaliados"], ["platinar", "Platinar jogos", "🏆", "platinas"], ["reviews", "Escrever reviews", "✍️", "reviews"], ["genero", "Zerar jogos de um gênero", "🧭", "zerados do gênero"], ["jogo", "Zerar um jogo específico", "🎮", "zerou"], ["comecar", "Começar jogos novos", "🚀", "começados"], ["comentar", "Comentar na galera", "💬", "comentários"], ["listas", "Colocar jogos em listas", "🗂️", "nas listas"], ["livre", "Meta livre (cada um marca o progresso)", "✏️", "feitos"]];
@@ -2021,6 +2104,7 @@ function viewMember(id) {
       </div>
       <div class="phero-a">${isMe ? `<a href="#/perfil" class="btn">${icon("gear")} Editar perfil</a>` : `<a href="#/comparar/${m.id}" class="btn primary">Comparar comigo</a>`}<button class="btn" data-action="who" data-id="${m.id}" data-go="rankings">${icon("trophy")} ${isMe ? "Meu ranking" : `Ranking de ${nm}`}</button></div>
     </section>
+    ${isMe && tab === "geral" ? retroCall("eu") : ""}
     ${tabBar(tabs.map(([k, l]) => ({ l, ic: PROF_IC[k], on: tab === k, n: k === "geral" ? "" : count[k], at: `data-action="prof-tab" data-k="${k}"` })))}
     ${tab === "geral" ? `<div class="dstrip">${stat(fmtH(memberHours(m.id)), "horas jogadas")}${stat(es.filter((e) => e.status === "zerado").length, "zerados", "", "jogos")}${count.plat ? stat(count.plat, count.plat === 1 ? "platina" : "platinas", "gold", "plat") : ""}${stat(rs.length, "jogos avaliados", "", "jogos")}${stat(rs.length ? fmt(avg(rs.map((e) => +e.rating))) : "–", "nota média", "gold")}</div>` : ""}
     ${body}`;
@@ -2702,6 +2786,8 @@ document.addEventListener("click", async (ev) => {
       const g = gameById(el.dataset.g), m = member(el.dataset.u), e = S.entries.find((x) => x.game_id === el.dataset.g && x.user_id === el.dataset.u);
       return copy(`${m.name} ${e?.status === "zerado" ? "zerou" : "avaliou"} ${g?.title}${isRated(e || {}) ? ` · ★ ${fmt(+e.rating)}/10` : ""}${(e?.review || "").trim() ? ` — “${e.review.slice(0, 140)}”` : ""}\n${location.href.split("#")[0]}#/jogo/${g?.id}`, "Copiado! Cole no grupo de vocês.");
     }
+    case "retro-play": if (el.dataset.y) ui.year = el.dataset.y; return openRetro(el.dataset.s, el);
+    case "retro-skip": markRetro(el.dataset.s, ui.year); render(); return scrollTo(0, 0);
     case "share-retro": return copy(ui.retroText || "", "Resumo copiado! Cole no grupo de vocês.");
     case "bell": return toggleBell();
     case "goal-preset": {
