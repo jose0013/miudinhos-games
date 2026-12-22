@@ -3,11 +3,11 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261222j";
-import { createStore } from "./store.js?v=20261222j";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222j";
-import { ICON, EMOJI } from "./icons.js?v=20261222j";
-import * as Taste from "./taste.js?v=20261222j";
+import { CONFIG } from "./config.js?v=20261222k";
+import { createStore } from "./store.js?v=20261222k";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222k";
+import { ICON, EMOJI } from "./icons.js?v=20261222k";
+import * as Taste from "./taste.js?v=20261222k";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -261,13 +261,13 @@ function artTint(g) {
 function setTint(c) { $main.classList.toggle("tinted", !!c); if (c) $main.style.setProperty("--tint", c); else $main.style.removeProperty("--tint"); }
 
 /* ---------- gráficos ---------- */
-function donut(rows, center, unit = "") {
+function donut(rows, by = "jogos") {
   if (!rows.length) return empty("Sem dados ainda.");
   const total = sum(rows.map(([, n]) => n)), top = rows.slice(0, 5), rest = total - sum(top.map(([, n]) => n));
   const parts = [...top.map(([g, n], i) => [g, n, CHART[i]]), ...(rest > 0.01 * total ? [["Outros", rest, "#3b3550"]] : [])];
   let acc = 0;
   const stops = parts.map(([, n, c]) => { const a = acc; acc += (n / total) * 100; return `${c} ${a}% ${acc}%`; }).join(",");
-  return `<div class="donut"><div class="dn-ring" style="background:conic-gradient(${stops})"><div><b>${center}</b><span>${unit}</span></div></div>
+  return `<div class="donut"><div class="dn-ring" style="background:conic-gradient(${stops})" title="Porcentagem ${by === "horas" ? "das horas jogadas" : "dos jogos"}"><i></i></div>
     <ul>${parts.map(([g, n, c]) => `<li><i style="background:${c}"></i><span>${esc(g)}</span><b>${Math.round((n / total) * 100)}%</b></li>`).join("")}</ul></div>`;
 }
 function hbars(rows, { fmtV = (v) => v, max } = {}) {
@@ -932,7 +932,7 @@ function viewMyStats() {
   return `${pageHead("eu", Y ? `Minhas estatísticas · ${Y}` : "Minhas estatísticas", Y ? `Só os seus números de ${Y}.` : "Todos os seus números, de todos os anos, incluindo o que veio da Steam.", statsYearSelect())}
     ${tiles([["clock", fmtH(Y ? sum(es.map((e) => +e.hours || 0)) : memberHours(me.id)), Y ? `horas registradas${per}` : "horas jogadas"], ["flag", zer.length, `zerados${per}`, "ok"], ...(pl.length || platOf(me.id).length ? [["trophy", pl.length, `platinas${per}`, "gold"]] : []), ["star", rs.length, `jogos avaliados${per}`, "gold"], ["grid", genreCount(played).length, "gêneros jogados"]])}
     <div class="grid g-3">
-      ${card("Meus gêneros", gh.length ? donut(gh, fmtH(sum(gh.map(([, n]) => n))), "por horas") : donut(genreCount(played), new Set(played.map((e) => e.game_id)).size, "jogos"), { ico: "grid" })}
+      ${card("Meus gêneros", gh.length ? donut(gh, "horas") : donut(genreCount(played)), { ico: "grid" })}
       ${Y ? card(`Jogos que zerei em ${Y}`, monthBars(all, Y), { ico: "calendar" }) : card("Jogos zerados por ano", yearBars(all), { ico: "calendar" })}
       ${rs.some((e) => e.platform) ? card("Onde eu jogo", platformBars(rs), { ico: "pad" }) : ""}
     </div>
@@ -1150,7 +1150,7 @@ function viewGroupStats() {
   return `${pageHead("grupo", `${lbl("Estatísticas do grupo", "Minhas estatísticas", (n) => `Estatísticas de ${n}`)}${Y ? ` · ${Y}` : ""}`, whoSub(Y ? `Só com jogos avaliados em ${Y}.` : "Só com jogos avaliados pelo grupo."), statsYearSelect())}${whoFilter()}
     ${tiles([["star", rs.length, `avaliações${per0}`], ["grid", new Set(rs.map((e) => e.game_id)).size, "jogos avaliados"], ["flag", zer.length, `zerados${per0}`, "ok"], ["clock", fmtH(sum(rs.map((e) => +e.hours || 0))), "horas (jogos avaliados)"]])}
     <div class="grid g-3">
-      ${card(lbl("Gêneros do grupo", "Meus gêneros", (n) => `Gêneros de ${n}`), gh.length ? donut(gh, fmtH(sum(gh.map(([, n]) => n))), "por horas") : donut(genreCount(rs), new Set(rs.map((e) => e.game_id)).size, "jogos"), { ico: "grid" })}
+      ${card(lbl("Gêneros do grupo", "Meus gêneros", (n) => `Gêneros de ${n}`), gh.length ? donut(gh, "horas") : donut(genreCount(rs)), { ico: "grid" })}
       ${Y ? card(`${lbl("Zerados pelo grupo", "Meus zerados", (n) => `Zerados de ${n}`)} em ${Y}`, monthBars(rsAll, Y), { ico: "calendar" }) : card(lbl("Zerados por ano", "Meus zerados por ano", (n) => `Zerados de ${n} por ano`), yearBars(rsAll), { ico: "calendar" })}
       ${rs.some((e) => e.platform) ? card(lbl("Onde o grupo joga", "Onde eu jogo", (n) => `Onde ${n} joga`), platformBars(rs), { ico: "pad" }) : ""}
     </div>
@@ -1265,7 +1265,7 @@ function viewMyRetro() {
     ${best ? rtGoty(gameById(best.game_id), "02 · Seu jogo do ano", +best.rating, `${catChips(best) ? `<div class="cats">${catChips(best)}</div>` : ""}${(best.review || "").trim() && !best.review_spoiler ? `<q class="rt-q">${esc(best.review.trim().slice(0, 220))}${best.review.trim().length > 220 ? "…" : ""}</q>` : ""}${others(best.game_id).length ? `<span class="rt-note">O grupo deu ${fmt(avg(others(best.game_id).map((x) => +x.rating)))} em média.</span>` : ""}`) : ""}
     ${ratedY.length >= 2 ? `<section class="rt-sec">${rtHead("03", `Seu top ${Math.min(5, ratedY.length)} de ${y}`)}<div class="rt-top" style="--cols:${Math.min(5, ratedY.length)}">${ratedY.slice(0, 5).map((e, i) => { const g = gameById(e.game_id); return g ? `<a href="#/jogo/${g.id}" class="rt-top-i">${cover(g, "", { link: false, inner: `<span class="rt-rank">${i + 1}</span>` })}<b>${esc(g.title)}</b><span>★ ${fmt(+e.rating)}</span></a>` : ""; }).join("")}</div></section>` : ""}
     <div class="rt-two">
-      <section class="rt-sec">${rtHead("04", genre ? `Você foi de <em>${esc(genre[0])}</em>` : "Seus gêneros", genre ? `${Math.round((genre[1] / sum(gc.map(([, n]) => n))) * 100)}% dos seus jogos do ano` : "")}${donut(gc, games.length, "jogos")}</section>
+      <section class="rt-sec">${rtHead("04", genre ? `Você foi de <em>${esc(genre[0])}</em>` : "Seus gêneros", genre ? `${Math.round((genre[1] / sum(gc.map(([, n]) => n))) * 100)}% dos seus jogos do ano` : "")}${donut(gc)}</section>
       <section class="rt-sec">${rtHead("05", months[bestM] ? `<em>${MONTHS_FULL[bestM][0].toUpperCase() + MONTHS_FULL[bestM].slice(1)}</em> foi o seu mês` : "Mês a mês", months[bestM] ? `${months[bestM]} ${months[bestM] === 1 ? "registro" : "registros"} entre notas, jogos começados e zerados` : "")}${rtMonths(months)}</section>
     </div>
     <section class="rt-persona"><span class="rt-kicker">06 · Seu perfil gamer de ${y}</span><div class="rt-p-main"><span class="rt-p-ico">${em(P.main[1])}</span><div><h2>${P.main[2]}</h2><p>${P.main[3]}</p></div></div>
@@ -1321,7 +1321,7 @@ function viewGroupRetro() {
       ${popular && votes(popular).length >= 2 ? `<section class="rt-sec">${rtHead(em("👥"), "O jogo da galera", `${votes(popular).length} ${w ? "avaliações" : "pessoas avaliaram"}`)}<a href="#/jogo/${popular.id}" class="feature">${cover(popular, "c-md", { link: false })}<div><b class="feat-t">${esc(popular.title)}</b><span class="big-score">★ ${fmt(avg(votes(popular).map((e) => +e.rating)))}</span><span class="av-row">${votes(popular).map((e) => avatar(member(e.user_id), "xs")).join("")}</span></div></a></section>` : ""}
     </div>` : ""}
     <div class="rt-two">
-      <section class="rt-sec">${rtHead("05", genre ? `O ano foi de <em>${esc(genre[0])}</em>` : "Gêneros", genre ? `${Math.round((genre[1] / sum(gc.map(([, n]) => n))) * 100)}% dos jogos avaliados` : "")}${donut(gc, games.length, "jogos")}</section>
+      <section class="rt-sec">${rtHead("05", genre ? `O ano foi de <em>${esc(genre[0])}</em>` : "Gêneros", genre ? `${Math.round((genre[1] / sum(gc.map(([, n]) => n))) * 100)}% dos jogos avaliados` : "")}${donut(gc)}</section>
       <section class="rt-sec">${rtHead("06", months[bestM] ? `<em>${MONTHS_FULL[bestM][0].toUpperCase() + MONTHS_FULL[bestM].slice(1)}</em> foi o mês mais ativo` : "Mês a mês")}${rtMonths(months)}</section>
     </div>
     <section class="rt-end"><h2>Que venha ${+y + 1}</h2><p>Valeu, ${esc(w ? name : "galera")}. Bora jogar mais junto no ano que vem.</p><div class="rt-actions"><button class="btn primary" data-action="share-retro">${icon("share")} Copiar resumo</button><a class="btn" href="#/eu/retro">Ver a minha retrospectiva</a></div></section>
@@ -1930,7 +1930,7 @@ function viewMember(id) {
       })()}
       ${pl.length ? card("Platinas", `<div class="cgrid xs3">${pl.slice(0, 6).map((e) => { const g = gameById(e.game_id); return g ? cover(g, "plat-cv") : ""; }).join("")}</div>`, { ico: "trophy", cls: "compact gold-card", extra: `<button class="card-link" data-action="prof-tab" data-k="plat">${pl.length} ${icon("chev")}</button>` }) : ""}
       ${favs.length ? card("Favoritos", `<div class="cgrid xs3">${favs.slice(0, 6).map((g) => cover(g)).join("")}</div>`, { ico: "heart", cls: "compact" }) : ""}
-      ${card("Gêneros", gh.length ? donut(gh, fmtH(sum(gh.map(([, n]) => n))), "horas") : donut(genreCount(es.filter(isPlayed)), es.filter(isPlayed).length, "jogos"), { ico: "grid", cls: "compact" })}`;
+      ${card("Gêneros", gh.length ? donut(gh, "horas") : donut(genreCount(es.filter(isPlayed))), { ico: "grid", cls: "compact" })}`;
     body = `<div class="split"><div class="split-main">${main}</div><aside class="split-side">${side}</aside></div>`;
   }
   const stat = (v, l, cls = "", k = "") => `<${k ? `button data-action="prof-tab" data-k="${k}"` : "div"} class="pst ${cls}"><b>${v}</b><span>${l}</span></${k ? "button" : "div"}>`;

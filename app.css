@@ -278,8 +278,7 @@ b.q-top { color: var(--s-top); } b.q-good { color: var(--s-good); } b.q-mid { co
 /* ---------- gráficos ---------- */
 .donut { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 20px; align-items: center; }
 .dn-ring { width: 150px; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; }
-.dn-ring > div { width: 66%; aspect-ratio: 1; border-radius: 50%; background: var(--panel); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
-.dn-ring b { font: 800 1.1rem var(--head); } .dn-ring span { font-size: .7rem; color: var(--muted); }
+.dn-ring > i { width: 62%; aspect-ratio: 1; border-radius: 50%; background: var(--panel); }
 .donut ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .donut li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: .84rem; }
 .donut li i { width: 10px; height: 10px; border-radius: 3px; }
