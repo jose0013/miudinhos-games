@@ -1519,3 +1519,7 @@ body.showing { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .sh-pre { display: none; } .sh-seg .on u { transform: none; } .sh-nom .lose { opacity: .4; } .sh-nom .win b { color: var(--gold); } }
 .sh-card .nw { white-space: nowrap; }
 @media (max-width: 380px) { .rv-rk b, .rv-rks.sm b { font-size: .8rem; } .rv-rk .cv, .rv-rks.sm .cv { width: 50px; } }
+/* o jogo do banner e por que ele está ali */
+.phead-by { position: absolute; top: 20px; right: max(32px, calc((100% - var(--maxw)) / 2 + 32px)); max-width: 340px; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; padding: 6px 10px; border-radius: var(--r); background: rgba(11,10,16,.62); color: var(--soft); text-align: right; transition: background .15s; }
+.phead-by small { font-size: .76rem; white-space: nowrap; } .phead-by b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .88rem; font-weight: 600; color: var(--text); } .phead-by:hover { background: rgba(11,10,16,.88); }
+@media (max-width: 720px) { .phead-by { top: 10px; right: 16px; max-width: calc(100% - 118px); flex-direction: row; align-items: baseline; gap: 6px; padding: 4px 8px; } .phead-by small { flex: none; font-size: .72rem; } .phead-by b { min-width: 0; font-size: .76rem; } }
