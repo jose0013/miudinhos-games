@@ -3,11 +3,11 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261222o";
-import { createStore } from "./store.js?v=20261222o";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222o";
-import { ICON, EMOJI } from "./icons.js?v=20261222o";
-import * as Taste from "./taste.js?v=20261222o";
+import { CONFIG } from "./config.js?v=20261222p";
+import { createStore } from "./store.js?v=20261222p";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222p";
+import { ICON, EMOJI } from "./icons.js?v=20261222p";
+import * as Taste from "./taste.js?v=20261222p";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -40,7 +40,7 @@ const ui = {
   actMetric: "avaliados", achAll: false, tipsAll: false,
   rankYear: "", myRankYear: "", statsYear: "", chTab: "conquistas", chWho: "",
   q: "", genre: "", platform: "", sort: "nota", libLimit: 48, feedTab: "", feedLimit: 20, openThreads: new Set(), reactPick: null,
-  rankTab: "jogos", rankCat: "rating", rankSel: null, rankMetric: "media", profTab: "geral", gameTab: "geral", listTab: "desejados",
+  rankTab: "jogos", rankCat: "", rankGenre: "", rankLimit: 50, profTab: "geral", gameTab: "geral", listTab: "desejados",
   year: String(new Date().getFullYear()), range: "12", cmpA: null, cmpB: null, addAs: "", draft: null, descOpen: false, libAll: false,
   drawPeople: null, coop: false, drawMode: "", drawOut: new Set(), drawWon: null, drawIdle: null, spinning: false, drawMute: (() => { try { return !!localStorage.getItem("miudinhos-roleta-mudo"); } catch { return false; } })(),
 };
@@ -1010,9 +1010,6 @@ function whoFilter() {
 // título que muda conforme o filtro: grupo / eu / outra pessoa
 const lbl = (grupo, eu, outro) => { const w = groupWho(); return !w ? grupo : w === S.me.id ? eu : outro(esc(member(w).name)); };
 const whoSub = (txt) => (groupWho() ? `Mostrando só as avaliações de <b>${esc(member(groupWho()).name)}</b>.` : txt);
-function memberPodium(rows, fmtV) {
-  return rows.length ? `<div class="rows">${rows.map((r, i) => `<a href="#/membro/${r.m.id}" class="rrow"><span class="pos p${i + 1}">${i + 1}</span>${avatar(r.m, "sm")}<span class="row-t"><b>${esc(r.m.name)}</b></span><b class="rv">${fmtV(r.v)}</b></a>`).join("")}</div>` : empty("Sem dados ainda.");
-}
 
 // jogos que algum amigo avaliou e eu não: primeiro os que joguei, depois os que ainda não joguei
 function missingMine(w = "") {
@@ -1169,40 +1166,67 @@ function viewGroupGames() {
 }
 
 /* ---------- rankings ---------- */
-const RANK_TABS = [["jogos", "Jogos"], ["categorias", "Por categoria"], ["membros", "Membros"], ["generos", "Gêneros"]];
+const RANK_TABS = [["jogos", "trophy", "Jogos", "a classificação geral"], ["categorias", "star", "Por categoria", "o melhor em cada critério"], ["membros", "users", "Membros", "quem lidera o quê"], ["generos", "grid", "Gêneros", "do melhor para o pior"]];
+const noteOf = (e, key) => (e && e[key] != null ? +e[key] : null);
+const noteChip = (e, key) => `<span class="rk-nt" title="${esc(member(e.user_id).name)}: ${fmt(+e[key])}">${avatar(member(e.user_id), "xs")}<b class="${scoreClass(+e[key])}">${fmt(+e[key])}</b></span>`;
+// pódio: o 1º com a arte grande, o 2º e o 3º ao lado
+function rankPodium(list, key) {
+  const it = (g, i) => { const es = ratedOf(g.id).filter((e) => e[key] != null);
+    return `<a href="#/jogo/${g.id}" class="rk-p rk-p${i + 1}" style="${bgVar(heroArt(g) || artUrl(g))}"><span class="rk-n">${i + 1}</span>
+      <div class="rk-pb">${cover(g, "", { link: false })}<div class="rk-pt"><b class="rk-ti">${esc(g.title)}</b><small>${esc([year(g), genresOf(g)[0]].filter(Boolean).join(" · "))}</small>${groupWho() ? "" : `<span class="rk-nts">${es.map((e) => noteChip(e, key)).join("")}</span>`}</div><span class="rk-sc ${scoreClass(shownAvg(g.id, key))}">${fmt(shownAvg(g.id, key))}</span></div></a>`; };
+  return `<section class="rk-pod n${Math.min(list.length, 3)}">${list.slice(0, 3).map(it).join("")}</section>`;
+}
+// classificação: no grupo, uma coluna por pessoa; de uma pessoa só, uma coluna por critério
+function rankTable(list, key, from = 3) {
+  const w = groupWho(), rows = list.slice(from, from + ui.rankLimit); if (!rows.length) return "";
+  const cols = w ? (key === "rating" ? CATS.map(([k, l, sh]) => ({ h: `<span title="${l}">${sh}</span>`, v: (g) => noteOf(ratedOf(g.id)[0], k) })) : []) : S.members.map((m) => ({ h: avatar(m, "sm"), v: (g) => noteOf(ratedOf(g.id).find((e) => e.user_id === m.id), key) }));
+  const mc = key === "rating" && rows.some((g) => +g.metacritic);
+  return `<section class="rk-t" style="--c:${cols.length};--mc:${mc ? "68px" : "0px"}"><header class="rk-r rk-h"><span>#</span><span>Jogo</span>${cols.map((c) => `<span class="rk-c">${c.h}</span>`).join("")}<span class="rk-m">${mc ? "Crítica" : ""}</span><span class="rk-f">${w ? "Nota" : "Média"}</span></header>
+    ${rows.map((g, i) => `<a href="#/jogo/${g.id}" class="rk-r"><span class="rk-i">${from + i + 1}</span><span class="rk-g">${cover(g, "", { link: false })}<span><b>${esc(g.title)}</b><small>${esc([year(g), genresOf(g)[0]].filter(Boolean).join(" · "))}</small>${w ? "" : `<span class="rk-nts">${ratedOf(g.id).filter((e) => e[key] != null).map((e) => noteChip(e, key)).join("")}</span>`}</span></span>${cols.map((c) => { const v = c.v(g); return `<span class="rk-c ${v == null ? "no" : scoreClass(v)}">${v == null ? "–" : fmt(v)}</span>`; }).join("")}<span class="rk-m">${mc ? +g.metacritic || "–" : ""}</span><span class="rk-f">${score(shownAvg(g.id, key))}</span></a>`).join("")}
+    ${list.length > from + ui.rankLimit ? `<div class="rk-more"><button class="btn" data-action="rank-more">Mostrar mais (${list.length - from - ui.rankLimit})</button></div>` : ""}</section>`;
+}
+const rankList = (key) => groupGames().filter((g) => (!ui.rankGenre || genresOf(g).includes(ui.rankGenre)) && rankScore(g.id, key) != null).sort((a, b) => rankScore(b.id, key) - rankScore(a.id, key) || ratedOf(b.id).length - ratedOf(a.id).length || a.title.localeCompare(b.title));
+const rankFull = (key, how) => { const l = rankList(key); return l.length ? rankPodium(l, key) + (l.length > 3 ? how : "") + rankTable(l, key) : empty(ui.rankGenre ? `Nenhum jogo de ${esc(ui.rankGenre)} avaliado aqui.` : "Ninguém avaliou ainda. Avaliem jogos para montar o ranking.", ui.rankGenre ? "" : `<a class="btn primary" href="#/meus">${icon("star")} Avaliar meus jogos</a>`); };
+// os seis critérios lado a lado, cada um com o seu campeão
+function rankCats() {
+  const cards = CATS.map(([k, l]) => { const list = rankList(k), g = list[0]; if (!g) return "";
+    return `<section class="rk-k"><a href="#/jogo/${g.id}" class="rk-ka" style="${bgVar(heroArt(g) || artUrl(g))}"><span class="rk-kl">${l}</span><div>${cover(g, "", { link: false })}<span><small>Nº 1</small><b>${esc(g.title)}</b></span><span class="rk-sc ${scoreClass(shownAvg(g.id, k))}">${fmt(shownAvg(g.id, k))}</span></div></a>
+      <div class="rows">${list.slice(1, 5).map((x, i) => rankRow(x, i + 1, { value: shownAvg(x.id, k), sub: votesText(x.id, k) })).join("")}</div><button class="rk-kb" data-action="rank-cat" data-k="${k}">Ranking completo ${icon("chev")}</button></section>`; }).join("");
+  return cards ? `<div class="rk-ks">${cards}</div>` : empty("Ninguém deu nota por critério ainda.");
+}
+// disputa entre as pessoas em cada item
+function rankMembers() {
+  const by = Object.fromEntries(S.members.map((m) => [m.id, entriesBy(m.id).filter((e) => isRated(e) && yearOk(e) && (!ui.rankGenre || genresOf(gameById(e.game_id)).includes(ui.rankGenre)))]));
+  const M = [["Jogos avaliados", "star", (r) => r.length], ["Zerados", "flag", (r) => r.filter((e) => e.status === "zerado").length], ["Horas jogadas", "clock", (r) => sum(r.map((e) => +e.hours || 0)), fmtH], ["Platinas", "trophy", (r) => r.filter(isPlat).length], ["Reviews escritas", "chat", (r) => r.filter((e) => (e.review || "").trim()).length], ["Nota média", "heart", (r) => avg(r.map((e) => +e.rating)) || 0, (v) => fmt(v), true]]
+    .map(([l, ic, f, fm = (v) => v, taste]) => { const rows = S.members.map((m) => ({ m, v: f(by[m.id]) })).filter((r) => r.v > 0).sort((a, b) => b.v - a.v); return { l, ic, fm, taste, rows }; });
+  const race = M.filter((x) => !x.taste && x.rows.length), lead = (id) => race.filter((x) => x.rows[0].v === x.rows.find((r) => r.m.id === id)?.v && x.rows.filter((r) => r.v === x.rows[0].v).length === 1).length;
+  const ppl = S.members.map((m) => ({ m, n: lead(m.id), r: by[m.id] })).filter((x) => x.r.length).sort((a, b) => b.n - a.n || b.r.length - a.r.length); if (!ppl.length) return empty("Ninguém avaliou jogos neste filtro ainda.");
+  return `<div class="rk-ppl" style="--n:${ppl.length}">${ppl.map(({ m, n, r }, i) => { const top = r.slice().sort((a, b) => b.rating - a.rating)[0], g = gameById(top?.game_id);
+      return `<article class="rk-u" style="--pc:${safeColor(m.color)};${bgVar(memberBanner(m))}"><span class="rk-n">${i + 1}</span><a href="#/membro/${m.id}" class="rk-uh">${avatar(m, "lg")}<span><b>${esc(m.name)}</b><small>${n ? `lidera ${n} de ${race.length}` : "ainda não lidera nada"}</small></span>${levelBadge(m.id, true)}</a>${g ? `<a href="#/jogo/${g.id}" class="now-l"><span><small>Jogo favorito</small>${esc(g.title)}</span>${score(+top.rating)}</a>` : ""}</article>`; }).join("")}</div>
+    <div class="rk-ms">${M.map(({ l, ic, fm, rows, taste }) => `<section class="rk-mc"><h2>${icon(ic)}${l}${taste ? `<small>quem dá as notas mais altas</small>` : ""}</h2>${rows.length ? rows.map((r) => `<a href="#/membro/${r.m.id}" class="rk-b ${r.v === rows[0].v ? "on" : ""}">${avatar(r.m, "sm")}<span class="rk-bt"><span><b>${esc(r.m.name)}</b><em>${fm(r.v)}</em></span><span class="rk-bar"><i style="width:${Math.max(3, (taste ? r.v / 10 : r.v / rows[0].v) * 100)}%;background:${safeColor(r.m.color)}"></i></span></span></a>`).join("") : `<p class="muted small">Ninguém ainda.</p>`}</section>`).join("")}</div>`;
+}
+// um cartão por gênero, com os melhores jogos; quem tem uma nota só fica depois
+function rankGenres() {
+  const by = {}; ratedEntries().forEach((e) => { const g = gameById(e.game_id); if (g) genresOf(g).forEach((k) => { (by[k] ||= []).push(+e.rating); }); });
+  const list = Object.entries(by).map(([k, v]) => ({ k, v: avg(v), n: v.length })).sort((a, b) => (b.n > 1) - (a.n > 1) || b.v - a.v || b.n - a.n);
+  if (!list.length) return empty("Sem avaliações ainda.");
+  return `<div class="rk-gs">${list.map(({ k, v, n }, i) => { const gs = groupGames().filter((g) => genresOf(g).includes(k)).sort((a, b) => rankScore(b.id) - rankScore(a.id)), g = gs[0];
+    return `<button class="rk-ge" data-action="rank-genre" data-k="${esc(k)}" style="${bgVar(heroArt(g) || artUrl(g))}"><span class="rk-n">${i + 1}</span><span class="rk-gt"><b>${esc(k)}</b><small>${gs.length} ${gs.length === 1 ? "jogo" : "jogos"} · ${n} ${n === 1 ? "nota" : "notas"}</small></span><span class="rk-sc ${scoreClass(v)}">${fmt(v)}</span><span class="rk-cv">${gs.slice(0, 4).map((x) => cover(x, "", { link: false, inner: `<span class="cv-score">★ ${fmt(shownAvg(x.id))}</span>` })).join("")}</span></button>`; }).join("")}</div>`;
+}
 function viewRankings() {
-  const w = groupWho(), tab = w && ui.rankTab === "membros" ? "jogos" : ui.rankTab;
-  let body = "";
-  if (tab === "jogos" || tab === "categorias") {
-    const key = tab === "categorias" ? (CATS.some(([k]) => k === ui.rankCat) ? ui.rankCat : CATS[0][0]) : "rating";
-    const val = (g) => rankScore(g.id, key);
-    const list = groupGames().filter((g) => val(g) != null).sort((a, b) => val(b) - val(a) || ratedOf(b.id).length - ratedOf(a.id).length);
-    const podium = list.slice(0, 3);
-    body = `${tab === "categorias" ? `<div class="chips">${CATS.map(([k, l]) => `<button class="chip ${key === k ? "on" : ""}" data-action="rank-cat" data-k="${k}">${l}</button>`).join("")}</div>` : ""}
-      ${podium.length ? `<div class="podium">${podium.map((g, i) => `<a href="#/jogo/${g.id}" class="pd pd-${i + 1}">${cover(g, "", { link: false, inner: `<span class="pd-n">${i + 1}</span>` })}<b>${esc(g.title)}</b>${score(shownAvg(g.id, key), "lg")}<small>${votesText(g.id, key)}</small></a>`).join("")}</div>` : empty("Ninguém avaliou ainda.")}
-      ${list.length > 3 ? card("", `<div class="rows">${list.slice(3).map((g, i) => rankRow(g, i + 3, { value: shownAvg(g.id, key), sub: votesText(g.id, key) })).join("")}</div>`) : ""}`;
-  } else if (tab === "membros") {
-    const metrics = [["media", "Nota média"], ["avaliados", "Avaliados"], ["zerados", "Zerados"], ["horas", "Horas (avaliados)"], ["reviews", "Reviews"]];
-    const m = metrics.some(([k]) => k === ui.rankMetric) ? ui.rankMetric : "media";
-    const ratedBy = (id) => entriesBy(id).filter((e) => isRated(e) && yearOk(e));
-    const f = { media: (id) => avg(ratedBy(id).map((e) => +e.rating)), avaliados: (id) => ratedBy(id).length, zerados: (id) => ratedBy(id).filter((e) => e.status === "zerado").length, horas: (id) => sum(ratedBy(id).map((e) => +e.hours || 0)), reviews: (id) => ratedBy(id).filter((e) => (e.review || "").trim()).length }[m];
-    const rows = S.members.map((x) => ({ m: x, v: f(x.id) })).filter((r) => r.v != null && r.v > 0).sort((a, b) => b.v - a.v);
-    body = `<div class="chips">${metrics.map(([k, l]) => `<button class="chip ${m === k ? "on" : ""}" data-action="rank-metric" data-k="${k}">${l}</button>`).join("")}</div>
-      ${card("", memberPodium(rows, (v) => (m === "media" ? fmt(v) : m === "horas" ? fmtH(v) : v)))}
-      ${card(ui.yearActive ? "Títulos do grupo (todos os tempos)" : "Títulos do grupo", specialCards(), { ico: "trophy" })}`;
-  } else {
-    const rows = {}; ratedEntries().forEach((e) => genresOf(gameById(e.game_id)).forEach((k) => { (rows[k] ||= []).push(+e.rating); }));
-    const list = Object.entries(rows).filter(([, v]) => v.length >= 1).map(([k, v]) => ({ label: esc(k), v: avg(v), n: v.length })).sort((a, b) => b.v - a.v);
-    body = card("Nota média por gênero", list.length ? hbars(list.map((r) => ({ ...r, label: `${r.label} <small>(${r.n})</small>` })), { fmtV: fmt, max: 10 }) : empty("Sem avaliações ainda."), { ico: "grid" });
-  }
-  const how = w || S.members.length < 2 ? "" : help("Como a posição é calculada?", `A nota é a média de quem avaliou. A posição também leva em conta quantos avaliaram: quem ainda não deu nota conta como ${RANK_PRIOR}, então um 9 de todo mundo fica na frente de um 9 de uma pessoa só.`);
-  const yr = ui.rankYear, years = rankYears(S.entries.filter((e) => !w || e.user_id === w));
+  const w = groupWho(), tab = (w && ui.rankTab === "membros") || !RANK_TABS.some(([k]) => k === ui.rankTab) ? "jogos" : ui.rankTab, cat = CATS.find(([k]) => k === ui.rankCat);
+  const genres = [...new Set(ratedEntries().flatMap((e) => (gameById(e.game_id) ? genresOf(gameById(e.game_id)) : [])))].sort(); if (ui.rankGenre && !genres.includes(ui.rankGenre)) ui.rankGenre = "";
+  const how = w || S.members.length < 2 || !(tab === "jogos" || tab === "categorias") ? "" : help("Como a posição é calculada?", `A nota é a média de quem avaliou. A posição também leva em conta quantos avaliaram: quem ainda não deu nota conta como ${RANK_PRIOR}, então um 9 de todo mundo fica na frente de um 9 de uma pessoa só.`);
+  const body = tab === "jogos" ? rankFull("rating", how) : tab === "membros" ? rankMembers() : tab === "generos" ? rankGenres()
+    : `<div class="chips">${[["", "Todas"], ...CATS].map(([k, l]) => `<button class="chip ${(cat?.[0] || "") === k ? "on" : ""}" data-action="rank-cat" data-k="${k}">${l}</button>`).join("")}</div>${cat ? rankFull(cat[0], how) : rankCats() + how}`;
+  const yr = ui.rankYear, years = rankYears(S.entries.filter((e) => !w || e.user_id === w)), tabs = RANK_TABS.filter(([k]) => !w || k !== "membros");
   const title = `${w ? `Ranking de ${esc(member(w).name)}` : "Rankings"}${yr ? ` · ${yr}` : ""}`;
   const sub = `${w ? `Só as notas de <b>${esc(member(w).name)}</b>` : "Só com as notas que o grupo deu"}${yr ? `, em jogos zerados (ou avaliados) em ${yr}.` : "."}`;
-  return `${pageHead("grupo", title, sub, `<span class="label">Período</span>${yearPick("rankYear", years)}`)}${whoFilter()}
-    <div class="tabs">${RANK_TABS.filter(([k]) => !w || k !== "membros").map(([k, l]) => `<button class="tab ${tab === k ? "on" : ""}" data-action="rank-tab" data-k="${k}">${l}</button>`).join("")}</div>${tab === "jogos" || tab === "categorias" ? how : ""}${body}`;
+  return `${pageHead("grupo", title, sub)}
+    <div class="segtabs dseg rk-tabs" style="--n:${tabs.length}">${tabs.map(([k, ic, l, d]) => `<button class="seg ${tab === k ? "on" : ""}" data-action="rank-tab" data-k="${k}"><span class="seg-i">${icon(ic)}</span><span class="seg-t"><b>${l}</b><small>${d}</small></span></button>`).join("")}</div>
+    <div class="dbar">${whoFilter()}<div class="rk-fl">${tab === "generos" || !genres.length ? "" : `<select class="sel-sm" data-change="rankGenre" aria-label="Gênero"><option value="">Todos os gêneros</option>${genres.map((g) => `<option ${ui.rankGenre === g ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>`}${yearPick("rankYear", years)}</div></div>
+    ${body}`;
 }
-const specialCards = () => { const w = specialWinners(); return w.length ? `<div class="titles">${w.map((t) => `<a href="#/membro/${t.m.id}" class="ttl"><span class="ttl-i">${em(t.icon)}</span><span class="row-t"><small>${t.title}</small><b>${esc(t.m.name)}</b><small>${t.desc}</small></span>${avatar(t.m, "sm")}</a>`).join("")}</div>` : empty("Os títulos aparecem quando o grupo avaliar mais jogos."); };
 
 /* ---------- estatísticas do grupo ---------- */
 // gráficos do grupo todo (aba Estatísticas do painel)
@@ -2602,7 +2626,8 @@ document.addEventListener("click", async (ev) => {
     case "rate": return openRateModal(el.dataset.id || currentGameId());
     case "rank-tab": return setUi("rankTab", el.dataset.k);
     case "rank-cat": return setUi("rankCat", el.dataset.k);
-    case "rank-metric": return setUi("rankMetric", el.dataset.k);
+    case "rank-more": return setUi("rankLimit", ui.rankLimit + 50);
+    case "rank-genre": ui.rankGenre = el.dataset.k; ui.rankTab = "jogos"; render(); return window.scrollTo(0, 0);
     case "diary-f": ui.dFilter = el.dataset.k; ui.dMax = 0; return render();
     case "diary-more": ui.dMax = (ui.dMax || 30) + 30; return render();
     case "prof-tab": return setUi("profTab", el.dataset.k);
