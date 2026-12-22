@@ -1,6 +1,6 @@
 // Gosto da galera: aprende com notas, zerados, platinas, horas e abandonos quais
 // características cada pessoa curte e calcula o quanto um jogo combina com ela.
-import { CONFIG } from "./config.js?v=20261222k";
+import { CONFIG } from "./config.js?v=20261222l";
 
 // característica -> [nome em português, quanto ela diferencia um jogo]. Marcas técnicas ficam de fora.
 export const TRAITS = {
@@ -112,4 +112,16 @@ export const baseKey = (t) => words(t).filter((x) => !/^(edition|definitive|rema
 export async function steamOf(id) {
   const r = await fetch(`https://api.rawg.io/api/games/${id}/stores?key=${CONFIG.rawgKey}`); if (!r.ok) return 0;
   return +(((await r.json()).results || []).map((s) => (s.url || "").match(/store\.steampowered\.com\/app\/(\d+)/)).find(Boolean)?.[1] || 0);
+}
+
+/* ---------- séries de jogos ---------- */
+// Dark Souls II e "Dark Souls II: Scholar of the First Sin" contam como o mesmo
+export const partKey = (t) => { const h = t.split(/[:(–]| - /)[0]; return /\d$/.test(words(h).join(" ")) ? baseKey(h) : baseKey(t); };
+const firstWord = (t) => words(t).find((w) => !/^(the|a|an|tom|clancys|sid|meiers)$/.test(w));
+// os principais jogos da mesma série, já lançados (o catálogo mistura derivados: só vale quem tem o mesmo nome)
+export async function seriesIds(id, title) {
+  const r = await fetch(`https://api.rawg.io/api/games/${id}/game-series?key=${CONFIG.rawgKey}&page_size=40`); if (r.status === 404) return []; if (!r.ok) throw new Error(`RAWG respondeu ${r.status}`);
+  const today = new Date().toISOString().slice(0, 10), seen = new Set([partKey(title)]);
+  return ((await r.json()).results || []).filter((g) => g.released && g.released <= today && (g.added || 0) >= 300 && firstWord(g.name) === firstWord(title)).sort((a, b) => b.added - a.added)
+    .filter((g) => { const k = partKey(g.name); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 7).map((g) => g.id);
 }
