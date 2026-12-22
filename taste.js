@@ -1,6 +1,6 @@
 // Gosto da galera: aprende com notas, zerados, platinas, horas e abandonos quais
 // características cada pessoa curte e calcula o quanto um jogo combina com ela.
-import { CONFIG } from "./config.js?v=20261222f";
+import { CONFIG } from "./config.js?v=20261222g";
 
 // característica -> [nome em português, quanto ela diferencia um jogo]. Marcas técnicas ficam de fora.
 export const TRAITS = {
@@ -17,7 +17,7 @@ export function traitsOf(g) {
   return [...out];
 }
 // versão enxuta de um jogo do catálogo, para caber no navegador
-export const slim = (g) => ({ id: g.id, n: g.name, t: traitsOf(g), r: g.released || "", mc: g.metacritic || 0, s: g.rating || 0, a: g.added || 0, img: g.background_image || "", p: (g.parent_platforms || []).map((x) => x.platform?.slug) });
+export const slim = (g) => ({ id: g.id, n: g.name, t: traitsOf(g), r: g.released || "", mc: g.metacritic || 0, s: g.rating || 0, a: g.added || 0, h: g.playtime || 0, img: g.background_image || "", p: (g.parent_platforms || []).map((x) => x.platform?.slug) });
 
 /* ---------- quanto cada jogo pesa no gosto (de -1 a 1) ---------- */
 export function signal(e, mean = 7.5) {
