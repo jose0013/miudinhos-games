@@ -3,11 +3,11 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261222u";
-import { createStore } from "./store.js?v=20261222u";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222u";
-import { ICON, EMOJI } from "./icons.js?v=20261222u";
-import * as Taste from "./taste.js?v=20261222u";
+import { CONFIG } from "./config.js?v=20261222v";
+import { createStore } from "./store.js?v=20261222v";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222v";
+import { ICON, EMOJI } from "./icons.js?v=20261222v";
+import * as Taste from "./taste.js?v=20261222v";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -654,10 +654,11 @@ async function autoSteamSync(force = false) {
     }
     // jogos jogados nas últimas 2 semanas que ainda não estão em Meus jogos entram como "Jogando" (sem nota: só para você)
     const recent = Date.now() - 14 * 864e5;
-    const novos = res.games.filter((l) => l.playtime >= 30 && l.last_played && new Date(l.last_played) > recent && !myEntry(steamGame(l.appid)?.id)).sort((a, b) => String(b.last_played).localeCompare(String(a.last_played))).slice(0, 5);
+    // (os que estavam em Quero jogar/Quero comprar também passam para "Jogando", se a pessoa jogou depois de marcar)
+    const novos = res.games.filter((l) => { const e = myEntry(steamGame(l.appid)?.id); return l.playtime >= 30 && l.last_played && new Date(l.last_played) > recent && (!e || (WISH.includes(e.status) && new Date(l.last_played) > new Date(e.updated_at || 0))); }).sort((a, b) => String(b.last_played).localeCompare(String(a.last_played))).slice(0, 5);
     let a = 0;
     for (const l of novos) {
-      try { const g = await findOrCreateSteamGame(l.appid, l.name); if (!myEntry(g.id)) { await store.saveEntry(g.id, { hours: Math.round(l.playtime / 6) / 10, status: "jogando", started_on: todayISO() }); a++; } } catch (e) { console.warn("Steam:", l.name, e.message); }
+      try { const g = await findOrCreateSteamGame(l.appid, l.name); const e = myEntry(g.id); if (!e || WISH.includes(e.status)) { await store.saveEntry(g.id, { ...(e || {}), hours: Math.round(l.playtime / 6) / 10, status: "jogando", started_on: e?.started_on || todayISO() }); a++; } } catch (e) { console.warn("Steam:", l.name, e.message); }
     }
     await softRefresh();
     if (force) toast(`Steam atualizada. ${fam.length ? `${fam.length} ${fam.length === 1 ? "jogo de fora da sua conta (Família Steam)" : "jogos de fora da sua conta (Família Steam)"} das últimas 2 semanas: ${fam.map((f) => cleanName(f.name)).join(", ")}.` : "A Steam não mostrou nenhum jogo da Família Steam nas suas últimas 2 semanas."}${a ? ` ${a} entraram em Meus jogos.` : ""}${n ? ` Horas atualizadas em ${n}.` : ""}`);
