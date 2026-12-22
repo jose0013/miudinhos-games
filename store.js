@@ -13,7 +13,7 @@ async function writeTolerant(run, row) {
   }
   return res;
 }
-import { CONFIG } from "./config.js?v=20261222q";
+import { CONFIG } from "./config.js?v=20261222r";
 
 const uid = () =>
   globalThis.crypto?.randomUUID?.() ??
