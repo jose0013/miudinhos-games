@@ -3,11 +3,11 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261222x";
-import { createStore } from "./store.js?v=20261222x";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222x";
-import { ICON, EMOJI } from "./icons.js?v=20261222x";
-import * as Taste from "./taste.js?v=20261222x";
+import { CONFIG } from "./config.js?v=20261222y";
+import { createStore } from "./store.js?v=20261222y";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222y";
+import { ICON, EMOJI } from "./icons.js?v=20261222y";
+import * as Taste from "./taste.js?v=20261222y";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -1975,7 +1975,7 @@ function viewMember(id) {
     if (most && most !== best) hl.push(["⏳", "Mais jogado", most, `${hrs(most.hours)}`]);
     if (lastZ && !hl.some(([, , e]) => e === lastZ)) hl.push(["🏁", "Último zerado", lastZ, lastZ.finished_on ? fmtDate(lastZ.finished_on) : ago(lastZ.updated_at)]);
     const hlHtml = hl.slice(0, 4).map(([ic, l, e, v]) => { const g = gameById(e.game_id); return g ? `<a href="#/jogo/${g.id}" class="phl" style="${bgVar(artUrl(g) || coverSrc(g))}"><span class="phl-k">${em(ic)} ${l}</span><b>${esc(g.title)}</b><em>${v}</em></a>` : ""; }).join("");
-    const ST_ORDER = [["zerado", "#34d399"], ["jogando", "#60a5fa"], ["pausado", "#facc15"], ["largado", "#f87171"], ["quero", "#a78bfa"], ["comprar", "#f472b6"]];
+    const ST_ORDER = [["zerado", "#34d399"], ["jogando", "#60a5fa"], ["pausado", "#facc15"], ["largado", "#f87171"], ["quero", "#a78bfa"]]; // "Quero comprar" fica fora: ainda não é da pessoa
     const stc = ST_ORDER.map(([k, c]) => [k, c, es.filter((e) => e.status === k).length]).filter(([, , n]) => n), stT = sum(stc.map(([, , n]) => n));
     const libHtml = stT ? `<div class="pstbar">${stc.map(([k, c, n]) => `<i style="flex:${n};background:${c}" title="${STATUS[k].label}: ${n}"></i>`).join("")}</div><div class="pstleg">${stc.map(([k, c, n]) => `<span><i style="background:${c}"></i>${STATUS[k].label}<b>${n}</b></span>`).join("")}</div>` : empty("Nenhum jogo ainda.");
     const pGoals = (S.goals || []).filter((g) => goalStatus(g) === "ativa" && ((g.scope === "pessoal" && g.created_by === m.id) || (g.scope === "grupo" && isIn(g, m.id))));
