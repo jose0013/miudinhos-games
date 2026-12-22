@@ -3,11 +3,11 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261222zc";
-import { createStore } from "./store.js?v=20261222zc";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222zc";
-import { ICON, EMOJI } from "./icons.js?v=20261222zc";
-import * as Taste from "./taste.js?v=20261222zc";
+import { CONFIG } from "./config.js?v=20261222zd";
+import { createStore } from "./store.js?v=20261222zd";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222zd";
+import { ICON, EMOJI } from "./icons.js?v=20261222zd";
+import * as Taste from "./taste.js?v=20261222zd";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -371,7 +371,7 @@ const cnt = (arr, n, key = dOf) => ({ cur: arr.length, target: n, ok: arr.length
 function ctxOf(uid) {
   const es = entriesBy(uid), rs = es.filter(isRated);
   return {
-    uid, es, rs, zer: es.filter((e) => e.status === "zerado"), plats: trophiesOf(uid).map((t) => ({ platinum_on: t.on || null, platinum_difficulty: t.d, pct: t.pct })), reviews: rs.filter((e) => (e.review || "").trim()),
+    uid, es, rs, zer: es.filter((e) => e.status === "zerado"), plats: trophiesOf(uid).map((t) => ({ platinum_on: t.on || null, platinum_difficulty: t.d, pct: t.pct, tier: t.tier })), reviews: rs.filter((e) => (e.review || "").trim()),
     comments: [...S.comments, ...S.entry_comments].filter((c) => c.user_id === uid), hours: memberHours(uid),
     genres: new Set(rs.flatMap((e) => genresOf(gameById(e.game_id)))), wish: es.filter((e) => WISH.includes(e.status)),
     listed: S.list_items.filter((i) => i.added_by === uid), aband: es.filter((e) => e.status === "largado"),
@@ -426,7 +426,7 @@ const achShare = (id) => { const n = S.members.filter((m) => achOfM(m.id).find((
 /* ---------- nível ---------- */
 function xpOf(uid) {
   const c = ctxOf(uid), a = achOfM(uid).filter((x) => x.ok);
-  return 10 * c.rs.length + 15 * c.reviews.length + 20 * c.zer.length + 50 * c.plats.length + sum(a.map((x) => RARITY[x.rarity][1]));
+  return 10 * c.rs.length + 15 * c.reviews.length + 20 * c.zer.length + sum(c.plats.map((t) => TIER[t.tier][2])) + sum(a.map((x) => RARITY[x.rarity][1]));
 }
 function levelOf(uid) {
   const xp = xpOf(uid); let L = 1; while (50 * L * (L + 1) <= xp) L++;
@@ -442,7 +442,7 @@ const CROWN_INFO = {
   "Crítico exigente": "quem dá a menor nota média no grupo (com 2 ou mais avaliações)",
   "Coração mole": "quem dá a maior nota média no grupo (com 2 ou mais avaliações)",
   Escritor: "quem escreveu mais reviews no grupo",
-  "Lenda das Platinas": "quem tem mais platinas no grupo",
+  "Lenda das Platinas": "quem tem mais pontos de platina no grupo (as raras valem mais)",
 };
 function titlesOf(uid) {
   const crowns = specialWinners().filter((w) => w.m.id === uid).map((w) => ({ id: "crown:" + w.title, label: w.title, icon: w.icon, crown: true, desc: `Coroa do grupo: ${CROWN_INFO[w.title] || ""}. Agora: ${w.desc}. Some se alguém passar você.` }));
@@ -528,7 +528,7 @@ function viewChallenges() {
 
 // títulos do grupo (só com dados avaliados)
 function specialWinners() {
-  const per = S.members.map((m) => { const rs = ratedBy(m.id); return { m, n: rs.length, avg: avg(rs.map((e) => +e.rating)), z: rs.filter((e) => e.status === "zerado").length, h: sum(rs.map((e) => +e.hours || 0)), rev: rs.filter((e) => (e.review || "").trim()).length, g: genreCount(rs).length, pl: rs.filter(isPlat).length }; });
+  const per = S.members.map((m) => { const rs = ratedBy(m.id); return { m, n: rs.length, avg: avg(rs.map((e) => +e.rating)), z: rs.filter((e) => e.status === "zerado").length, h: sum(rs.map((e) => +e.hours || 0)), rev: rs.filter((e) => (e.review || "").trim()).length, g: genreCount(rs).length, pl: rs.filter(isPlat).length, pts: tPoints(rs.filter(isPlat).map(siteTrophy).filter(Boolean)) }; });
   const top = (f, ok) => { const l = per.filter(ok).sort((a, b) => f(b) - f(a)); return l.length && (l.length === 1 || f(l[0]) !== f(l[1])) ? l[0] : null; };
   const two = per.filter((p) => p.n >= 2).length > 1;
   return [
@@ -537,7 +537,7 @@ function specialWinners() {
     ["🧐", "Crítico exigente", two && top((p) => -p.avg, (p) => p.n >= 2), (p) => `média ${fmt(p.avg)}`],
     ["😇", "Coração mole", two && top((p) => p.avg, (p) => p.n >= 2), (p) => `média ${fmt(p.avg)}`],
     ["✍️", "Escritor", top((p) => p.rev, (p) => p.rev > 0), (p) => `${p.rev} ${p.rev === 1 ? "review" : "reviews"}`],
-    ["🌟", "Lenda das Platinas", top((p) => p.pl, (p) => p.pl > 0), (p) => `${p.pl} ${p.pl === 1 ? "platina" : "platinas"}`],
+    ["🌟", "Lenda das Platinas", top((p) => p.pts + p.pl / 1e4, (p) => p.pl > 0), (p) => `${p.pts} pontos em ${p.pl} ${p.pl === 1 ? "platina" : "platinas"}`],
   ].filter(([, , p]) => p).map(([ic, title, p, f]) => ({ icon: ic, title, m: p.m, desc: f(p) }));
 }
 
@@ -1317,7 +1317,9 @@ function retroData(scope, w = "") {
   const pool = (uid ? entriesBy(uid) : S.entries).filter((e) => gameById(e.game_id) && (mine || isRated(e)));
   const rated = pool.filter((e) => isRated(e) && entryYear(e) === y);
   const done = (mine ? pool : rated).filter((e) => e.status === "zerado" && inYear(zDate(e), y));
-  const plats = (uid ? entriesBy(uid) : S.entries).filter((e) => isPlat(e) && inYear(e.platinum_on, y) && gameById(e.game_id));
+  // troféus do ano: os de uma pessoa incluem os 100% da Steam; os do grupo, só jogos avaliados
+  const trAll = uid ? trophiesOf(uid) : S.members.flatMap((m) => trophiesOf(m.id)).filter((t) => t.e && isRated(t.e)), tr = trAll.filter((t) => inYear(t.on, y)), trPrev = trAll.filter((t) => inYear(t.on, String(+y - 1))).length;
+  const plats = (uid ? entriesBy(uid) : S.entries.filter(isRated)).filter((e) => isPlat(e) && inYear(e.platinum_on, y) && gameById(e.game_id));
   const es = mine ? uniqBy([...rated, ...done, ...pool.filter((e) => inYear(e.started_on, y)), ...plats], (e) => e.game_id) : rated;
   const games = uniqBy(es.map((e) => gameById(e.game_id)), (g) => g.id), doneIds = new Set(done.map((e) => e.game_id)), platIds = new Set(plats.map((e) => e.game_id));
   const hours = sum(es.map((e) => +e.hours || 0)), reviews = rated.filter((e) => (e.review || "").trim()).length, avgR = avg(rated.map((e) => +e.rating));
@@ -1334,24 +1336,23 @@ function retroData(scope, w = "") {
   const bestM = months.reduce((b, l, i) => (l.length > months[b].length ? i : b), 0);
   const topM = months[bestM].length >= 2 && months.filter((l) => l.length === months[bestM].length).length === 1; // só é "o mais cheio" quando ganha sozinho
   const most = es.filter((e) => +e.hours > 0).sort((a, b) => +b.hours - +a.hours)[0], first = done.filter((e) => inYear(e.finished_on, y)).sort((a, b) => String(a.finished_on).localeCompare(String(b.finished_on)))[0];
-  const hard = plats.filter((e) => e.platinum_difficulty).sort((a, b) => b.platinum_difficulty - a.platinum_difficulty)[0] || plats[0];
   const low = top.length >= 3 ? top.slice().sort((a, b) => a.v - b.v)[0] : null, worst = low && low.v <= 7 && low.g.id !== top[0].g.id ? low : null;
-  const R = { scope, y, w, mine, solo, m: uid ? member(uid) : null, es, games, rated, done, doneIds, plats, hours, reviews, avgR, top, genres, months, bestM, topM, most, first, hard, worst };
+  const R = { scope, y, w, mine, solo, m: uid ? member(uid) : null, es, games, rated, done, doneIds, tr, trPrev, trs: (solo ? tr : mergeTrophies(tr)).slice().sort(rarer), hours, reviews, avgR, top, genres, months, bestM, topM, most, first, worst };
   if (solo) {
-    R.persona = persona({ zer: done.length, hours, genres: gc.length, avgR, reviews, plats: plats.length, n: rated.length });
+    R.persona = persona({ zer: done.length, hours, genres: gc.length, avgR, reviews, plats: tr.length, n: rated.length });
     const cmp = rated.map((e) => { const o = othersRated(e, uid); return o.length ? { e, o: avg(o.map((x) => +x.rating)) } : null; }).filter(Boolean);
     if (cmp.length >= 2) R.vs = { n: cmp.length, me: avg(cmp.map((c) => +c.e.rating)), them: avg(cmp.map((c) => c.o)), diff: cmp.slice().sort((a, b) => Math.abs(b.e.rating - b.o) - Math.abs(a.e.rating - a.o))[0] };
   } else {
     const t = top.filter((x) => x.votes.length > 1).sort((a, b) => b.gap - a.gap)[0]; if (t?.gap >= 2) R.treta = t;
-    const per = S.members.map((m) => { const l = rated.filter((e) => e.user_id === m.id); return { m, n: l.length, z: l.filter((e) => doneIds.has(e.game_id) && e.status === "zerado").length, h: sum(l.map((e) => +e.hours || 0)), a: l.length >= 2 ? avg(l.map((e) => +e.rating)) : null, g: genreCount(l).length, r: l.filter((e) => (e.review || "").trim()).length, pl: rated.length && S.entries.filter((e) => e.user_id === m.id && isRated(e) && isPlat(e) && inYear(e.platinum_on, y)).length }; }).filter((p) => p.n);
+    const per = S.members.map((m) => { const l = rated.filter((e) => e.user_id === m.id); return { m, n: l.length, z: l.filter((e) => doneIds.has(e.game_id) && e.status === "zerado").length, h: sum(l.map((e) => +e.hours || 0)), a: l.length >= 2 ? avg(l.map((e) => +e.rating)) : null, g: genreCount(l).length, r: l.filter((e) => (e.review || "").trim()).length, tl: tr.filter((t) => t.uid === m.id) }; }).filter((p) => p.n);
     // empate premia todo mundo que empatou
     const prize = (ic, t, q, f, show, low = false) => { const l = per.filter((p) => f(p) > 0); if (l.length < 2) return null; const vs = l.map(f), best = low ? Math.min(...vs) : Math.max(...vs); return { ic, t, q, rows: l.map((p) => ({ m: p.m, v: show(p), win: Math.abs(f(p) - best) < 0.05 })) }; };
-    R.awards = [prize("🧭", "Explorador", "Quem passou por mais gêneros", (p) => p.g, (p) => plural(p.g, "gênero", "gêneros")), prize("✍️", "Escritor", "Quem mais escreveu reviews", (p) => p.r, (p) => plural(p.r, "review", "reviews")), prize("😇", "Coração mole", "Quem deu as notas mais altas", (p) => p.a, (p) => `média ${fmt(p.a)}`), prize("🧐", "Crítico exigente", "Quem deu as notas mais baixas", (p) => p.a, (p) => `média ${fmt(p.a)}`, true), prize("⭐", "Avaliador", "Quem mais deu notas", (p) => p.n, (p) => plural(p.n, "nota", "notas")), prize("🏁", "Zerador", "Quem mais zerou jogos", (p) => p.z, (p) => plural(p.z, "zerado", "zerados")), prize("🏆", "Platinador", "Quem mais platinou jogos", (p) => p.pl, (p) => plural(p.pl, "platina", "platinas")), prize("⏳", "Maratonista", "Quem jogou por mais tempo", (p) => p.h, (p) => fmtH(p.h))].filter((a) => a && a.rows.some((r) => !r.win));
+    R.awards = [prize("🧭", "Explorador", "Quem passou por mais gêneros", (p) => p.g, (p) => plural(p.g, "gênero", "gêneros")), prize("✍️", "Escritor", "Quem mais escreveu reviews", (p) => p.r, (p) => plural(p.r, "review", "reviews")), prize("😇", "Coração mole", "Quem deu as notas mais altas", (p) => p.a, (p) => `média ${fmt(p.a)}`), prize("🧐", "Crítico exigente", "Quem deu as notas mais baixas", (p) => p.a, (p) => `média ${fmt(p.a)}`, true), prize("⭐", "Avaliador", "Quem mais deu notas", (p) => p.n, (p) => plural(p.n, "nota", "notas")), prize("🏁", "Zerador", "Quem mais zerou jogos", (p) => p.z, (p) => plural(p.z, "zerado", "zerados")), tr.length && per.length > 1 && { ic: "🏆", t: "Platinador", q: "Quem fez mais pontos de platina", rows: per.map((p) => ({ m: p.m, v: p.tl.length ? `${plural(p.tl.length, "platina", "platinas")}, ${tPoints(p.tl)} pontos` : "nenhuma platina", win: tPoints(p.tl) === Math.max(...per.map((x) => tPoints(x.tl))) })).sort((a, b) => b.win - a.win) }, prize("⏳", "Maratonista", "Quem jogou por mais tempo", (p) => p.h, (p) => fmtH(p.h))].filter((a) => a && a.rows.some((r) => !r.win));
   }
   return R;
 }
 const retroName = (R) => (R.m ? R.m.name : CONFIG.groupName);
-const retroText = (R) => [`🎮 ${R.mine ? "Minha retrospectiva" : "Retrospectiva"} ${R.y} · ${retroName(R)}`, `${plural(R.games.length, "jogo", "jogos")} · ${fmtH(R.hours)} · ${plural(R.done.length, "zerado", "zerados")} · ${plural(R.rated.length, "nota", "notas")}${R.plats.length ? ` · ${R.plats.length} 🏆` : ""}`, R.top[0] ? `⭐ Jogo do ano: ${R.top[0].g.title} (${fmt(R.top[0].v)})` : "", R.genres[0] ? `🎯 Gênero do ano: ${R.genres[0].name}` : "", R.persona ? `${R.persona.ic} ${R.persona.t}` : ""].filter(Boolean).join("\n");
+const retroText = (R) => [`🎮 ${R.mine ? "Minha retrospectiva" : "Retrospectiva"} ${R.y} · ${retroName(R)}`, `${plural(R.games.length, "jogo", "jogos")} · ${fmtH(R.hours)} · ${plural(R.done.length, "zerado", "zerados")} · ${plural(R.rated.length, "nota", "notas")}${R.tr.length ? ` · ${plural(R.tr.length, "platina", "platinas")}` : ""}`, R.top[0] ? `⭐ Jogo do ano: ${R.top[0].g.title} (${fmt(R.top[0].v)})` : "", R.genres[0] ? `🎯 Gênero do ano: ${R.genres[0].name}` : "", R.persona ? `${R.persona.ic} ${R.persona.t}` : ""].filter(Boolean).join("\n");
 
 // parede de capas que desliza devagar atrás do ano
 function retroWall(games) {
@@ -1360,6 +1361,8 @@ function retroWall(games) {
 }
 const votesRow = (votes) => `<span class="av-row">${votes.map((e) => `<span class="avs">${avatar(member(e.user_id), "xs")}${score(+e.rating)}</span>`).join("")}</span>`;
 
+// "510 pontos · 3 a mais que em 2025"
+const trLine = (R) => { const d = R.tr.length - R.trPrev; return [`${tPoints(R.tr)} pontos`, R.trPrev && d ? `${Math.abs(d)} a ${d > 0 ? "mais" : "menos"} que em ${+R.y - 1}` : ""].filter(Boolean).join(" · "); };
 /* ---------- a página ---------- */
 function viewRetro(scope) {
   const w = scope === "grupo" ? groupWho() : "", R = retroData(scope, w), y = R.y, mine = R.mine, nm = R.m ? esc(R.m.name) : "", has = R.es.length > 0, open = has && !w && !retroSeen(scope, y);
@@ -1372,7 +1375,7 @@ function viewRetro(scope) {
   if (!has) return `<div class="rt">${hero}${filter}${empty(mine ? `Avalie jogos e marque quando começou e zerou para montar a sua retrospectiva de ${y}.` : `Nenhuma avaliação em ${y}.`)}</div>`;
   if (open) return `<div class="rt">${hero}</div>`;
   const sec = (t, sub, body, cls = "") => `<section class="rv-sec ${cls}"><header class="rv-h"><h2>${t}</h2>${sub ? `<p>${sub}</p>` : ""}</header>${body}</section>`;
-  const nums = [[fmtInt(R.games.length), R.games.length === 1 ? "jogo" : "jogos"], [Math.round(R.hours).toLocaleString("pt-BR"), "horas nesses jogos"], [R.done.length, R.done.length === 1 ? "zerado" : "zerados"], [R.rated.length, R.rated.length === 1 ? "nota" : "notas"], ...(R.plats.length ? [[R.plats.length, R.plats.length === 1 ? "platina" : "platinas", "gold"]] : R.avgR != null ? [[fmt(R.avgR), "nota média", "gold"]] : [])];
+  const nums = [[fmtInt(R.games.length), R.games.length === 1 ? "jogo" : "jogos"], [Math.round(R.hours).toLocaleString("pt-BR"), "horas nesses jogos"], [R.done.length, R.done.length === 1 ? "zerado" : "zerados"], [R.rated.length, R.rated.length === 1 ? "nota" : "notas"], ...(R.tr.length ? [[R.tr.length, R.tr.length === 1 ? "platina" : "platinas", "gold"]] : R.avgR != null ? [[fmt(R.avgR), "nota média", "gold"]] : [])];
   const g1 = R.top[0], e1 = mine ? g1?.votes[0] : null, q = mine && (e1?.review || "").trim() && !e1.review_spoiler ? e1.review.trim() : "";
   const goty = g1 ? `<section class="rv-goty" style="${bgVar(heroArt(g1.g) || artUrl(g1.g))}"><div class="rv-goty-t"><span class="rv-k">${icon("trophy")} ${mine ? "Seu jogo do ano" : w ? `Jogo do ano de ${nm}` : "Jogo do ano da galera"}</span><a href="#/jogo/${g1.g.id}" aria-label="${esc(g1.g.title)}">${gameLogo(g1.g, "h2")}</a><b class="rv-star">★ ${fmt(g1.v)}</b>${q ? `<q>${esc(q.slice(0, 200))}${q.length > 200 ? "…" : ""}</q>` : mine && catChips(e1) ? `<div class="cats">${catChips(e1)}</div>` : !R.solo ? votesRow(g1.votes) : ""}</div></section>` : "";
   const rk = (x, i) => `<a href="#/jogo/${x.g.id}" class="rv-rk" style="${bgVar(artUrl(x.g))}">${cover(x.g, "", { link: false })}<span><i>${i}</i><b>${esc(x.g.title)}</b><em>★ ${fmt(x.v)}${R.solo ? "" : ` <small>${plural(x.votes.length, "voto", "votos")}</small>`}</em></span></a>`;
@@ -1386,13 +1389,15 @@ function viewRetro(scope) {
   const won = R.awards?.length ? S.members.map((m) => ({ m, l: R.awards.filter((a) => a.rows.some((r) => r.win && r.m.id === m.id)) })).filter((x) => x.l.length).sort((a, b) => b.l.length - a.l.length) : [];
   const prizes = won.length ? sec("Os premiados", "", `<div class="rv-won">${won.map(({ m, l }) => `<article style="--pc:${safeColor(m.color)};${bgVar(memberBanner(m))}"><a href="#/membro/${m.id}" class="rv-won-m">${avatar(m, "lg")}<span><b>${esc(m.name)}</b><small>${plural(l.length, "prêmio", "prêmios")}</small></span></a><ul>${l.map((a) => `<li><span>${em(a.ic)}</span><b>${a.t}</b><small>${a.rows.find((r) => r.m.id === m.id).v}</small></li>`).join("")}</ul></article>`).join("")}</div>`) : "";
   const who = (e) => (R.solo ? "" : `${esc(member(e.user_id).name)}, `), G = (e) => gameById(e.game_id);
-  const mo = uniqBy([R.treta && [R.treta.g, "Maior treta", `${fmt(R.treta.gap)} pontos de diferença`], R.first && [G(R.first), "Primeiro zerado do ano", who(R.first) + fmtDate(R.first.finished_on)], R.most && [G(R.most), "Mais tempo de jogo", who(R.most) + hrs(+R.most.hours)], R.hard && [G(R.hard), R.plats.length > 1 ? "Platina mais difícil" : "Platina do ano", who(R.hard) + (R.hard.platinum_difficulty ? `${R.hard.platinum_difficulty}/5, ${DIFF[R.hard.platinum_difficulty].toLowerCase()}` : fmtDate(R.hard.platinum_on))], R.vs && Math.abs(R.vs.diff.e.rating - R.vs.diff.o) >= 1 && [G(R.vs.diff.e), "Onde mais discordou do grupo", `${fmt(+R.vs.diff.e.rating)} contra ${fmt(R.vs.diff.o)}`], R.worst && [R.worst.g, "Maior decepção", `★ ${fmt(R.worst.v)}`]].filter((x) => x && x[0]), (x) => x[0].id);
+  const mo = uniqBy([R.treta && [R.treta.g, "Maior treta", `${fmt(R.treta.gap)} pontos de diferença`], R.first && [G(R.first), "Primeiro zerado do ano", who(R.first) + fmtDate(R.first.finished_on)], R.most && [G(R.most), "Mais tempo de jogo", who(R.most) + hrs(+R.most.hours)], R.vs && Math.abs(R.vs.diff.e.rating - R.vs.diff.o) >= 1 && [G(R.vs.diff.e), "Onde mais discordou do grupo", `${fmt(+R.vs.diff.e.rating)} contra ${fmt(R.vs.diff.o)}`], R.worst && [R.worst.g, "Maior decepção", `★ ${fmt(R.worst.v)}`]].filter((x) => x && x[0]), (x) => x[0].id);
+  const tRest = R.trs.slice(1), more = tRest.length - 12, room = mine ? `<a href="#/me" class="card-link" data-action="prof-tab" data-k="plat">Minha estante ${icon("chev")}</a>` : `<a href="#/platinas" class="card-link">Ver a estante ${icon("chev")}</a>`;
+  const trophies = R.trs.length ? sec(R.tr.length === 1 ? "A platina do ano" : `${R.tr.length} platinas no ano`, trLine(R), `${trophyHero(R.trs[0], R.trs.length === 1 ? (mine ? "Você foi até os 100%" : `${tWho(R.trs[0])} foi até os 100%`) : R.trs[0].pct != null ? "A mais rara do ano" : "A mais difícil do ano", R.solo || R.trs.length === 1 ? "" : tWho(R.trs[0]))}${R.tr.length > 1 ? `<div class="psec">${tierRow(R.tr)}</div>` : ""}${tRest.length ? `<div class="psec">${trophyShelf(tRest.slice(0, 12), { who: !R.solo, plain: true })}${more > 0 ? `<p class="rv-more">E mais ${more}. ${room}</p>` : ""}</div>` : ""}`, "rv-pt") : "";
   const moments = mo.length ? sec("Momentos", "", `<div class="rv-mo ${mo.length > 4 ? "tri" : ""}">${mo.map(([g, k, v]) => `<a href="#/jogo/${g.id}" style="${bgVar(artUrl(g) || coverSrc(g))}"><small>${k}</small><b>${esc(g.title)}</b><span>${v}</span></a>`).join("")}</div>`) : "";
   return `<div class="rt">${hero}${filter}
     <div class="rv-nums">${nums.map(([v, l, c = ""]) => `<div class="${c}"><b>${v}</b><span>${l}</span></div>`).join("")}</div>
     ${goty || tops ? `<div class="rv-topw">${goty}${tops}</div>` : ""}
     ${sec(R.topM ? `${cap1(MONTHS_FULL[R.bestM])} foi o mês mais cheio` : "O ano em capas", `Cada capa é um jogo ${mine ? "do seu ano" : "avaliado"}, no mês em que foi zerado, começado ou avaliado.`, cal)}
-    ${per || vs ? `<div class="rv-two">${per}${vs}</div>` : ""}${prizes}${gen}${moments}
+    ${per || vs ? `<div class="rv-two">${per}${vs}</div>` : ""}${trophies}${prizes}${gen}${moments}
   </div>`;
 }
 const viewMyRetro = () => viewRetro("eu");
@@ -1425,7 +1430,8 @@ function retroScenes(R) {
   // o mês
   const mg = R.months[R.bestM]; if (R.topM && R.games.length > mg.length) add("month", 6200, mg.find((x) => x.g.id !== R.top[0]?.g.id)?.g || mg[0].g, `${i(0.1, "O mês mais cheio foi", "sh-l")}${i(0.5, cap1(MONTHS_FULL[R.bestM]), "sh-word", "h2")}<div class="sh-ms">${R.months.map((l, k) => `<div class="sh-i ${k === R.bestM ? "on" : ""}" style="--d:${(1.1 + k * 0.06).toFixed(2)}s"><i style="height:${Math.max(3, (l.length / mg.length) * 100)}%"></i><small>${MONTHS[k]}</small></div>`).join("")}</div><div class="sh-line">${mg.slice(0, 6).map((x, k) => cv(x.g, 2.2 + k * 0.12)).join("")}</div>`);
   // platinas
-  if (R.plats.length) add("plat gold", 5600, G(R.hard), `<span class="sh-i pop rv-medal" style="--d:.2s">${em("🏆")}</span><div class="sh-row">${big(0.5, R.plats.length, "gold")}${i(0.7, R.plats.length === 1 ? "platina" : "platinas", "sh-u", "span")}</div><div class="sh-line">${R.plats.slice(0, 6).map((e, k) => cv(G(e), 1.3 + k * 0.15)).join("")}</div>${R.plats.length > 1 && R.hard.platinum_difficulty ? i(2.6, `A mais difícil foi <b>${esc(G(R.hard).title)}</b>.`, "sh-l") : R.plats.length === 1 ? i(2.2, `<b>${esc(G(R.hard).title)}</b>${solo ? "" : `, de ${esc(member(R.hard.user_id).name)}`}, em ${fmtDate(R.hard.platinum_on)}.`, "sh-l") : ""}`);
+  if (R.tr.length > 1) add("plat gold", 7000, null, `<span class="sh-i pop rv-medal" style="--d:.1s">${em("🏆")}</span><div class="sh-row">${big(0.4, R.tr.length, "gold")}${i(0.6, "platinas", "sh-u", "span")}</div><div class="sh-line">${R.trs.slice().sort((a, b) => b.on.localeCompare(a.on)).slice(0, 6).map((t, k) => cv(tGame(t), 1.2 + k * 0.12, `pt-${t.tier}`)).join("")}</div>${i(2.4, tierRow(R.tr), "", "div")}${i(3.2, `${solo ? "" : "Juntas, "}${solo ? "São" : "são"} <b>${tPoints(R.tr)} pontos</b>${R.trPrev && R.tr.length > R.trPrev ? `, com ${R.tr.length - R.trPrev} a mais que em ${+y - 1}` : ""}.`, "sh-l")}`, { art: tArt(R.trs[1] || R.trs[0]) });
+  if (R.tr.length) { const t = R.trs[0], one = R.tr.length === 1; add(`platr pt-${t.tier}`, 6800, null, `<span class="pt-rays"></span>${i(0.1, one ? "A platina do ano" : t.pct != null ? `E a mais rara ${mine ? "delas " : ""}foi` : "E a mais difícil foi", "sh-l")}<span class="sh-i pop" style="--d:.9s">${tMedal(t.tier, "xl")}</span>${i(1.4, t.g ? gameLogo(t.g, "h2") : `<h2 class="logo-t">${esc(t.name)}</h2>`, "", "div")}${tBig(t) ? i(2.1, tName(t), "sh-word s pt-n1") : ""}${tRare(t) ? i(2.6, `${tRare(t)}.`, "sh-l") : ""}${i(3, [solo ? "" : tWho(t), tBits(t)].filter(Boolean).join(" · "), "pt-sl")}`, { art: tArt(t), ...(t.tier === "ultra" ? { conf: 1200 } : {}) }); }
   // decepção
   if (R.worst) add("worst left", 5200, R.worst.g, `${i(0.1, "Mas nem tudo foi festa.", "sh-l")}${i(1.1, "A maior decepção", "sh-k")}${i(1.5, esc(R.worst.g.title), "sh-word s", "h2")}${i(2.2, `★ ${fmt(R.worst.v)}`, "sh-star low", "b")}`);
   // eu x grupo, ou a treta
@@ -1440,7 +1446,7 @@ function retroScenes(R) {
   // jogo do ano
   const g1 = R.top[0]; if (g1) add("goty", 9000, g1.g, `<p class="sh-pre">${mine ? "E o seu jogo do ano é" : solo ? `E o jogo do ano de ${nm} é` : "E o jogo do ano da galera é"}</p><div class="sh-gt">${i(2.7, cover(g1.g, "", { link: false }), "pop", "div")}<div>${i(3, `${icon("trophy")} Jogo do ano de ${y}`, "sh-k")}${i(3.2, gameLogo(g1.g, "h2"), "", "div")}${i(3.7, `★ ${fmt(g1.v)}`, "sh-star", "b")}${solo ? "" : i(4.2, votesRow(g1.votes), "", "div")}</div></div>`, { conf: 2750 });
   // fim
-  const facts = [plural(R.games.length, "jogo", "jogos"), R.hours >= 1 ? fmtH(R.hours) : "", R.done.length ? plural(R.done.length, "zerado", "zerados") : "", R.plats.length ? plural(R.plats.length, "platina", "platinas") : "", R.genres[0] ? esc(R.genres[0].name) : ""].filter(Boolean);
+  const facts = [plural(R.games.length, "jogo", "jogos"), R.hours >= 1 ? fmtH(R.hours) : "", R.done.length ? plural(R.done.length, "zerado", "zerados") : "", R.tr.length ? plural(R.tr.length, "platina", "platinas") : "", R.genres[0] ? esc(R.genres[0].name) : ""].filter(Boolean);
   add("end", 0, null, `<div class="sh-card">${g1 ? i(0.1, cover(g1.g, "", { link: false }), "", "div") : ""}<div>${i(0.2, `Retrospectiva de ${esc(retroName(R))}`, "sh-k")}${i(0.3, y, "sh-year", "h2")}${i(0.5, facts.map((f) => `<span class="nw">${f}</span>`).join(" · "), "sh-l")}${R.top.length ? `<ol class="sh-i" style="--d:.7s">${R.top.slice(0, 5).map((x) => `<li><b>${esc(x.g.title)}</b><em>★ ${fmt(x.v)}</em></li>`).join("")}</ol>` : ""}${R.persona ? i(0.9, `${em(R.persona.ic)} ${R.persona.t}`, "sh-t") : ""}</div></div>
     <div class="sh-i sh-btns" style="--d:1.1s"><button class="btn primary" data-show="page">Ver o resumo completo</button><button class="btn" data-show="again">${icon("clock")} Ver de novo</button><button class="btn" data-show="copy">${icon("share")} Copiar resumo</button></div>`, { wall });
   return L;
@@ -1468,7 +1474,7 @@ function openRetro(scope, from) {
   const pause = (on = !el.classList.contains("paused")) => { el.classList.toggle("paused", on); const b = el.querySelector("[data-show=pause]"); b.innerHTML = icon(on ? "play" : "pause"); b.setAttribute("aria-label", on ? "Continuar" : "Pausar"); };
   const go = (n) => {
     if (!show || n < 0 || n >= L.length) return; clearTimeout(show.t); show.i = n; const s = L[n]; pause(false);
-    const sc = document.createElement("section"); sc.className = `sh-s ${s.cls.replace(/\S+/g, "s-$&")}`; sc.innerHTML = `${s.art ? `<div class="sh-bg" style="${bgVar(s.art)}"></div>` : ""}${s.late ? `<div class="sh-bg late" style="${bgVar(s.late)}"></div>` : ""}${s.wall || ""}<div class="sh-in">${s.html}</div>`;
+    const sc = document.createElement("section"); sc.className = `sh-s ${s.cls.replace(/(^| )(?!pt-)(\S+)/g, "$1s-$2")}`; sc.innerHTML = `${s.art ? `<div class="sh-bg" style="${bgVar(s.art)}"></div>` : ""}${s.late ? `<div class="sh-bg late" style="${bgVar(s.late)}"></div>` : ""}${s.wall || ""}<div class="sh-in">${s.html}</div>`;
     const old = [...stage.children]; stage.append(sc); setTimeout(() => old.forEach((o) => o.remove()), 550);
     segs.forEach((x, k) => { x.className = k < n ? "ok" : k === n ? "on" : ""; x.firstChild.style.animationDuration = `${s.ms || 1}ms`; });
     el.classList.toggle("last", n === L.length - 1); el.classList.toggle("first", !n);
@@ -2249,7 +2255,8 @@ function gameAchCard(g) {
 }
 /* ============================ PLATINAS ============================ */
 // raridade: quem completou tem também a conquista mais rara do jogo; então o % dela é o máximo de jogadores que chegaram aos 100%
-const TIER = { ultra: ["Ultra rara", 100], muito: ["Muito rara", 50], rara: ["Rara", 25], comum: ["Comum", 10] }, TIERS = Object.keys(TIER);
+// [nome, pontos de platina, experiência para o nível]
+const TIER = { ultra: ["Ultra rara", 100, 150], muito: ["Muito rara", 50, 100], rara: ["Rara", 25, 75], comum: ["Comum", 10, 50] }, TIERS = Object.keys(TIER);
 const tierOf = (pct, d) => (pct != null ? (pct <= 1 ? "ultra" : pct <= 5 ? "muito" : pct <= 15 ? "rara" : "comum") : d >= 5 ? "ultra" : d === 4 ? "muito" : d === 3 ? "rara" : "comum");
 const fullAch = (a) => !!a?.total && a.unlocked >= a.total;
 function siteTrophy(e) {
@@ -2279,20 +2286,20 @@ const tBits = (t) => [t.on ? fmtDate(t.on) : "", t.hours >= 1 ? fmtH(t.hours) : 
 const tLink = (t, cls, body, style = "") => (t.g ? `<a href="#/jogo/${t.g.id}" class="${cls}" ${style ? `style="${style}"` : ""}>${body}</a>` : `<div class="${cls}" ${style ? `style="${style}"` : ""}>${body}</div>`);
 const rateBtn = (t) => (t.uid !== S.me.id || (t.e && isRated(t.e)) ? "" : t.g ? `<button class="linkbtn" data-action="rate" data-id="${t.g.id}">${icon("star")} Avaliar</button>` : `<button class="linkbtn" data-action="add-steam" data-appid="${t.appid}" data-name="${esc(t.name)}">${icon("star")} Avaliar</button>`);
 // a estante: capas em pé numa prateleira. Com poucas, viram cartões largos para não sobrar espaço
-function trophyShelf(l, { who = false, n = 0 } = {}) {
+function trophyShelf(l, { who = false, n = 0, plain = false } = {}) {
   const faces = (t) => (who ? `<span class="pt-who">${(t.all || [t]).map((x) => avatar(member(x.uid), "xs")).join("")}</span>` : "");
   if (l.length < 4) return `<div class="pt-ws" style="--n:${l.length}">${l.map((t) => tLink(t, `pt-w pt-${t.tier}`, `${tMedal(t.tier)}<span><b>${esc(t.name)}</b><em>${tName(t)}${t.pct != null ? ` · ${pctTxt(t.pct)}` : ""}</em><small>${tBits(t)}</small></span>${faces(t)}`, bgVar(tArt(t)))).join("")}</div>`;
   // número de colunas que deixa a última fileira mais cheia
   const miss = (c) => (c - (l.length % c)) % c, cols = n || (l.length < 8 ? Math.max(5, l.length) : [7, 6, 5].sort((a, b) => miss(a) - miss(b))[0]);
   // lugares vagos completam a última fileira (o número de colunas muda no tablet e no celular)
   const free = n ? "" : [0, 1, 2, 3, 4, 5].map((i) => [[cols, "d"], [5, "t"], [3, "m"]].filter(([x]) => i < miss(x)).map(([, w]) => "e-" + w).join(" ")).filter(Boolean).map((w) => `<div class="pt-i pt-e ${w}" aria-hidden="true"><div class="pt-c"><span>${icon("trophy")}</span></div></div>`).join("");
-  return `<div class="pt-shelf ${n ? "fix" : ""}" style="--n:${cols}">${l.map((t) => `<article class="pt-i pt-${t.tier}"><div class="pt-c">${cover(tGame(t))}${tMedal(t.tier)}</div><div class="pt-p"><b>${esc(t.name)}</b><em>${tName(t)}${t.pct != null ? ` · ${pctTxt(t.pct)}` : ""}</em><small>${n ? (t.on ? fmtDate(t.on) : t.hours >= 1 ? fmtH(t.hours) : "") : tBits(t)}</small>${faces(t)}${who ? "" : rateBtn(t)}</div></article>`).join("")}${free}</div>`;
+  return `<div class="pt-shelf ${n ? "fix" : ""}" style="--n:${cols}">${l.map((t) => `<article class="pt-i pt-${t.tier}"><div class="pt-c">${cover(tGame(t))}${tMedal(t.tier)}</div><div class="pt-p"><b>${esc(t.name)}</b><em>${tName(t)}${t.pct != null ? ` · ${pctTxt(t.pct)}` : ""}</em><small>${n ? (t.on ? fmtDate(t.on) : t.hours >= 1 ? fmtH(t.hours) : "") : tBits(t)}</small>${faces(t)}${who || plain ? "" : rateBtn(t)}</div></article>`).join("")}${free}</div>`;
 }
 const tierRow = (l) => `<div class="pt-ts">${TIERS.map((k) => { const n = l.filter((t) => t.tier === k).length; return `<div class="${n ? "" : "zero"}">${tMedal(k)}<b>${n}</b><span>${TIER[k][0]}</span></div>`; }).join("")}</div>`;
 const TR_SORT = [["", "Mais recentes"], ["rara", "Mais raras"], ["horas", "Mais horas"]];
 const trSorted = (l) => (ui.trSort === "rara" ? l.slice().sort(rarer) : ui.trSort === "horas" ? l.slice().sort((a, b) => b.hours - a.hours) : l);
 const trChips = () => `<div class="chips">${TR_SORT.map(([k, t]) => `<button class="chip ${(ui.trSort || "") === k ? "on" : ""}" data-action="pick" data-k="trSort" data-id="${k}">${t}</button>`).join("")}</div>`;
-const trHelp = () => help("Como a raridade e os pontos funcionam?", `Quem fez 100% tem até a conquista mais rara do jogo, então a porcentagem dela na Steam mostra o máximo de jogadores que chegaram lá. Até 1% é ultra rara (100 pontos), até 5% é muito rara (50), até 15% é rara (25) e acima disso é comum (10). Platina marcada à mão, sem dados da Steam, usa a dificuldade: 5/5 vale 100, 4/5 vale 50, 3/5 vale 25 e o resto vale 10.`);
+const trHelp = () => help("Como a raridade e os pontos funcionam?", `Quem fez 100% tem até a conquista mais rara do jogo, então a porcentagem dela na Steam mostra o máximo de jogadores que chegaram lá. Até 1% é ultra rara (100 pontos), até 5% é muito rara (50), até 15% é rara (25) e acima disso é comum (10). Platina marcada à mão, sem dados da Steam, usa a dificuldade: 5/5 vale 100, 4/5 vale 50, 3/5 vale 25 e o resto vale 10. Os pontos definem a ordem do grupo, a coroa Lenda das Platinas e o prêmio Platinador da retrospectiva. Platina rara também sobe mais o seu nível.`);
 // jogos mais perto dos 100%, de quem for
 function nearPlat(uid, min = 0.5) {
   return S.steam_achievements.filter((a) => a.user_id === uid && achPct(a) >= min && achPct(a) < 1).sort((a, b) => achPct(b) - achPct(a)).map((a) => { const g = steamGame(a.appid), lib = libGame(uid, a.appid); return g || lib ? { a, g, appid: a.appid, name: g?.title || cleanName(lib.name), left: a.total - a.unlocked } : null; }).filter(Boolean);
@@ -2301,6 +2308,12 @@ const nearRow = (x, uid) => {
   const by = x.g ? entriesOf(x.g.id).filter((e) => isPlat(e) && e.user_id !== uid) : [];
   return tLink(x, "pt-n", `${cover(tGame(x), "c-xs", { link: false })}<span class="row-t"><b>${esc(x.name)}</b><span class="meter"><i style="width:${achPct(x.a) * 100}%"></i></span><small>${x.left === 1 ? "falta 1 conquista" : `faltam ${x.left} conquistas`}${by.length ? ` · ${by.map((e) => (e.user_id === S.me.id ? "você" : esc(member(e.user_id).name))).join(" e ")} já ${by.length > 1 ? "platinaram" : "platinou"}` : ""}</small></span><strong>${Math.floor(achPct(x.a) * 100)}%</strong>`);
 };
+const trophyHero = (t, label, who = "") => `<section class="pt-hero pt-${t.tier}" style="${bgVar(tArt(t))}"><div class="pt-hero-t"><span class="pt-k">${label}</span>
+        ${t.g ? `<a href="#/jogo/${t.g.id}" aria-label="${esc(t.name)}">${gameLogo(t.g, "h2")}</a>` : `<h2 class="logo-t">${esc(t.name)}</h2>`}
+        ${tBig(t) ? `<p>${tBig(t)}${tRare(t) ? `<span>${tRare(t)}</span>` : ""}</p>` : ""}${who || tBits(t) ? `<small>${[who, tBits(t)].filter(Boolean).join(" · ")}</small>` : ""}${t.tip ? `<q>${esc(t.tip)}</q>` : ""}</div>${tMedal(t.tier, "xl")}</section>`;
+// o mesmo jogo platinado por mais de uma pessoa vira um item só
+const mergeTrophies = (l) => Object.values(l.reduce((o, t) => { (o[t.g?.id || t.appid] ||= []).push(t); return o; }, {})).map((ts) => { const o = ts.slice().sort((a, b) => a.on.localeCompare(b.on)), best = ts.slice().sort(rarer)[0]; return { ...best, on: o.at(-1).on, hours: Math.max(...ts.map((t) => t.hours)), all: o }; });
+const tWho = (t) => (t.all || [t]).map((x) => esc(member(x.uid).name)).join(" e ");
 // a sala de troféus de uma pessoa (aba do perfil e filtro da página do grupo)
 function trophyRoom(m) {
   const l = trophiesOf(m.id), isMe = m.id === S.me.id, near = nearPlat(m.id).slice(0, 6), y = String(new Date().getFullYear());
@@ -2308,9 +2321,7 @@ function trophyRoom(m) {
   if (!l.length) return `${empty(isMe ? "Sua estante está vazia. Faça 100% das conquistas de um jogo e a primeira platina aparece aqui." : `${esc(m.name)} ainda não platinou nenhum jogo.`)}${nearSec}`;
   const top = l.slice().sort(rarer)[0], hrsT = sum(l.map((t) => t.hours)), inY = l.filter((t) => t.on.startsWith(y)).length, loose = isMe ? l.filter((t) => !t.e || !isRated(t.e)) : [];
   return `
-    <section class="pt-hero pt-${top.tier}" style="${bgVar(tArt(top))}"><div class="pt-hero-t"><span class="pt-k">${l.length === 1 ? "A primeira platina" : top.pct != null ? "A platina mais rara" : "A platina em destaque"}</span>
-        ${top.g ? `<a href="#/jogo/${top.g.id}" aria-label="${esc(top.name)}">${gameLogo(top.g, "h2")}</a>` : `<h2 class="logo-t">${esc(top.name)}</h2>`}
-        ${tBig(top) ? `<p>${tBig(top)}${tRare(top) ? `<span>${tRare(top)}</span>` : ""}</p>` : ""}${tBits(top) ? `<small>${tBits(top)}</small>` : ""}${top.tip ? `<q>${esc(top.tip)}</q>` : ""}</div>${tMedal(top.tier, "xl")}</section>
+    ${trophyHero(top, l.length === 1 ? "A primeira platina" : top.pct != null ? "A platina mais rara" : "A platina em destaque")}
     <div class="dstrip"><div class="gold"><b>${l.length}</b><span>${l.length === 1 ? "platina" : "platinas"}</span></div><div><b>${fmtInt(tPoints(l))}</b><span>pontos</span></div>${hrsT >= 1 ? `<div><b>${fmtH(hrsT)}</b><span>nesses jogos</span></div>` : ""}<div><b>${inY}</b><span>em ${y}</span></div></div>
     ${l.length > 1 ? `<section class="psec">${tierRow(l)}</section>
     <section class="psec"><header class="dbar"><h2>Estante</h2>${l.length > 3 ? trChips() : ""}</header>${trophyShelf(trSorted(l))}</section>` : ""}
@@ -2323,7 +2334,7 @@ function viewPlatinas() {
   if (wm) { const l = trophiesOf(w), t = l.slice().sort(rarer).find((x) => x.g); return `${pageHead("grupo", w === S.me.id ? "Minhas platinas" : `Platinas de ${esc(wm.name)}`, "Inclui os jogos 100% na Steam que ainda não têm nota.", "", { hero: t && heroOf(["A platina mais rara", [t.g]]) })}${whoFilter()}${trophyRoom(wm)}`; }
   const by = S.members.map((m) => { const l = trophiesOf(m.id).filter((t) => t.e && isRated(t.e)); return { m, l, p: tPoints(l), top: l.slice().sort(rarer)[0] }; }).filter((x) => x.l.length).sort((a, b) => b.p - a.p || b.l.length - a.l.length);
   const pos = (x) => 1 + by.filter((o) => o.p > x.p).length;
-  const all = by.flatMap((x) => x.l), games = Object.values(all.reduce((o, t) => { (o[t.g.id] ||= []).push(t); return o; }, {})).map((ts) => { const o = ts.slice().sort((a, b) => a.on.localeCompare(b.on)), best = ts.slice().sort(rarer)[0]; return { ...best, on: o.at(-1).on, hours: Math.max(...ts.map((t) => t.hours)), all: o }; }).sort((a, b) => b.on.localeCompare(a.on));
+  const all = by.flatMap((x) => x.l), games = mergeTrophies(all).sort((a, b) => b.on.localeCompare(a.on));
   const race = groupGames().map((g) => { const ps = S.members.map((m) => ({ m, a: achOf(m.id, steamId(g)) })).filter((x) => x.a?.total && x.a.unlocked).sort((a, b) => achPct(b.a) - achPct(a.a)), open = ps.filter((x) => !fullAch(x.a)); return { g, ps, best: open.length ? achPct(open[0].a) : 0 }; }).filter((x) => x.ps.length > 1 && x.best >= 0.15).sort((a, b) => b.best - a.best).slice(0, 6);
   const tips = all.filter((t) => t.tip).slice(0, 6), loose = trophiesOf(S.me.id).filter((t) => !t.e || !isRated(t.e)).length;
   const raceTxt = ({ ps }) => { const [a, b] = ps, d = a.a.unlocked - b.a.unlocked, n = (x) => (x.m.id === S.me.id ? "Você" : esc(x.m.name)); return fullAch(a.a) ? `${n(a)} já platinou` : d ? `${n(a)} na frente por ${d === 1 ? "1 conquista" : `${d} conquistas`}` : "Empate"; };

@@ -1559,3 +1559,8 @@ body.showing { overflow: hidden; }
   .pt-ws, .pt-ns, .pt-hs, .pt-rs { grid-template-columns: minmax(0, 1fr); } .pt-w { min-height: 104px; padding: 14px; } .pt-h { padding: 18px; gap: 18px; } .pt-h header strong { font-size: 1.6rem; } .pt-f { padding: 16px; gap: 14px; } .pt-f .pt-md { --z: 50px; } .pt-f b { font-size: 1.15rem; } .pt-f em { font-size: .8rem; } .pt-r { padding: 12px; gap: 12px; } .pt-b { top: -2px; height: 24px; }
 }
 @media (prefers-reduced-motion: reduce) { .pt-sh > *, .pt-sh > .pt-md, .pt-rays { animation: none; } }
+/* platinas na retrospectiva */
+.rv-pt { display: flex; flex-direction: column; gap: var(--gap); } .rv-pt .rv-h { margin-bottom: 0; } .rv-more { margin-top: 18px; color: var(--soft); }
+.s-plat .sh-line .cv { box-shadow: 0 0 0 2px var(--t1), 0 10px 30px rgba(0,0,0,.5); } .s-plat .pt-ts { width: min(620px, 88vw); margin: 0 auto; } .s-plat .pt-ts > div { grid-template-columns: minmax(0, 1fr); justify-items: center; row-gap: 5px; text-align: center; } .s-plat .pt-ts .pt-md { grid-row: auto; --z: 46px; } .s-plat .pt-ts span:not(.pt-md) { font-size: .95rem; }
+.s-platr .pt-md.xl { --z: clamp(96px, 20vh, 170px); } .s-platr .pt-rays { z-index: -1; top: 38%; } .s-platr .pt-n1 { color: var(--t1); } .s-platr .logo-t { font-size: clamp(1.8rem, 5vw, 3rem); } .s-platr .logo-t img { max-height: 16vh; max-width: min(420px, 78vw); }
+.s-platr .pt-sl { font-size: 1.05rem; }
