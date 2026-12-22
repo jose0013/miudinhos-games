@@ -3,11 +3,11 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261222y";
-import { createStore } from "./store.js?v=20261222y";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222y";
-import { ICON, EMOJI } from "./icons.js?v=20261222y";
-import * as Taste from "./taste.js?v=20261222y";
+import { CONFIG } from "./config.js?v=20261222z";
+import { createStore } from "./store.js?v=20261222z";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222z";
+import { ICON, EMOJI } from "./icons.js?v=20261222z";
+import * as Taste from "./taste.js?v=20261222z";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -735,7 +735,7 @@ function renderJoin(suggestedName) {
 
 /* ============================ menu e topo ============================ */
 // ordem: visão geral, jogos, o que jogar depois, progresso ("|" separa os blocos do grupo)
-const NAV_EU = [["me", "Perfil", "user"], ["", "Painel", "home"], ["meus", "Jogos", "pad"], ["metas", "Metas", "target"], ["eu/retro", "Retrospectiva", "spark"]];
+const NAV_EU = [["me", "Perfil", "user"], ["eu", "Painel", "home"], ["meus", "Jogos", "pad"], ["metas", "Metas", "target"], ["eu/retro", "Retrospectiva", "spark"]];
 const NAV_G = [["grupo", "Painel", "home"], ["feed", "Feed", "feed"], "|", ["rankings", "Rankings", "trophy"], ["jogos", "Jogos", "pad"], ["listas", "Listas", "list"], "|", ["desejos", "Quero comprar", "cart"], ["sorteio", "Roleta", "dice"], "|", ["metas/grupo", "Metas", "target"], ["desafios", "Conquistas", "medal"], ["retro", "Retrospectiva", "spark"]];
 const NAV_GRUPO = NAV_G.filter((n) => n !== "|");
 // cabeçalho de cada área do menu, com a cor dela
@@ -786,21 +786,23 @@ function render() {
   if (view !== "notificacoes") ui.notifSeen = null;
   else if (ui.notifSeen == null) { ui.notifSeen = seenAt(); try { localStorage.setItem(seenKey(), new Date().toISOString()); } catch {} setTimeout(updateBell, 0); }
   const V = {
-    "": () => viewMyDash(), me: () => viewMember(S.me.id), eu: (s) => (s === "stats" ? viewMyDash(true) : s === "retro" ? viewMyRetro() : viewMyDash()), meus: (st) => viewMyGames(st ?? ""),
+    me: () => viewMember(S.me.id), eu: (s) => (s === "stats" ? viewMyDash(true) : s === "retro" ? viewMyRetro() : viewMyDash()), meus: (st) => viewMyGames(st ?? ""),
     grupo: () => viewGroupDash(), feed: viewFeed, jogos: viewGroupGames, rankings: viewRankings, stats: () => viewGroupDash(true), desejos: viewWishlist, desafios: viewChallenges, listas: viewLists, metas: (t) => viewGoals(t), retro: viewGroupRetro, sorteio: viewDraw,
     notificacoes: viewNotifs, amigos: viewFriends, membro: viewMember, comparar: viewCompare, jogo: viewGame, perfil: viewEditProfile, mais: viewMore,
     // endereços antigos
     biblioteca: () => viewGroupGames(), backlog: viewWishlist, membros: viewFriends,
   };
-  const key = view === "metas" ? (id === "grupo" ? "metas/grupo" : "metas") : view === "eu" ? (id === "retro" ? "eu/retro" : "") : view === "membro" ? (id === S.me.id ? "me" : `membro/${id}`) : ({ stats: "grupo", biblioteca: "jogos", backlog: "desejos", membros: "amigos", comparar: "amigos", perfil: "me" }[view] ?? view);
+  // o endereço do site, sem página (ou com uma que não existe), abre no Perfil
+  if (!V[view]) { history.replaceState(null, "", "#/me"); view = "me"; }
+  const key = view === "metas" ? (id === "grupo" ? "metas/grupo" : "metas") : view === "eu" ? (id === "retro" ? "eu/retro" : "eu") : view === "membro" ? (id === S.me.id ? "me" : `membro/${id}`) : ({ stats: "grupo", biblioteca: "jogos", backlog: "desejos", membros: "amigos", comparar: "amigos", perfil: "me" }[view] ?? view);
   document.querySelectorAll("[data-nav]").forEach((a) => {
     const n = a.dataset.nav;
-    a.classList.toggle("active", n === key || (a.closest(".bnav") && ((n === "grupo" && key !== "feed" && NAV_GRUPO.some(([h]) => h === key)) || (n === "me" && (key === "" || key === "me" || key === "metas" || key.startsWith("eu/") || key === "meus")) || (n === "amigos" && key.startsWith("membro/")))));
+    a.classList.toggle("active", n === key || (a.closest(".bnav") && ((n === "grupo" && key !== "feed" && NAV_GRUPO.some(([h]) => h === key)) || (n === "me" && (key === "eu" || key === "me" || key === "metas" || key.startsWith("eu/") || key === "meus")) || (n === "amigos" && key.startsWith("membro/")))));
   });
   ui.whoActive = ["grupo", "feed", "jogos", "rankings", "stats", "retro"].includes(view) && S.members.some((m) => m.id === ui.who) ? ui.who : "";
   ui.yearActive = view === "rankings" ? ui.rankYear : "";
   document.body.dataset.area = $main.dataset.area = /^(amigos|membro|membros|comparar)$/.test(view) && id !== S.me.id ? "amigos" : /^(grupo|feed|jogos|rankings|stats|desejos|desafios|listas|retro|sorteio|jogo|biblioteca|backlog)$/.test(view) || (view === "metas" && id === "grupo") ? "grupo" : "eu";
-  $main.innerHTML = `<div class="page">${(V[view] || V[""])(id, sub)}</div>` + footer();
+  $main.innerHTML = `<div class="page">${V[view](id, sub)}</div>` + footer();
   ui.whoActive = ""; ui.yearActive = "";
   if (pricePending.size) setTimeout(loadPendingPrices, 0);
   setupScrollers();
@@ -862,7 +864,7 @@ function viewMyDash(stats = false) {
     ${g0 ? spotlight(g0, { kicker: best ? "Meu nº 1" : "Continue jogando", info: best ? `<span class="spot-n ${scoreClass(+best.rating)}">${fmt(+best.rating)}</span>` : [e0?.hours ? `${hrs(e0.hours)} jogadas` : "", e0?.started_on ? `desde ${fmtDate(e0.started_on)}` : ""].filter(Boolean).join(" · "),
       actions: `<button class="btn primary" data-action="rate" data-id="${g0.id}">${best ? "Editar avaliação" : "Atualizar"}</button><a class="btn" href="#/jogo/${g0.id}">Ver jogo</a>`,
       side: playing.length > 1 ? `<div class="spot-s"><small>Também jogando</small><div>${playing.slice(1, 5).map(([, g]) => cover(g)).join("")}</div></div>` : "" }) : pageHead("eu", "Painel", "O que há para fazer e todos os seus números.")}
-    ${all.length || libOf(me.id).length ? `${dashTabs(stats, "", "eu/stats")}
+    ${all.length || libOf(me.id).length ? `${dashTabs(stats, "eu", "eu/stats")}
     ${stats ? `<div class="dbar"><h2>Meus números</h2>${statsYearSelect()}</div>` : ""}${personStrip(me, stats ? ui.statsYear : "")}` : ""}
     ${stats ? viewMyStats(me) : mySummary()}`;
 }
