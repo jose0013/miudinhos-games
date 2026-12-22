@@ -3,11 +3,11 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261222v";
-import { createStore } from "./store.js?v=20261222v";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222v";
-import { ICON, EMOJI } from "./icons.js?v=20261222v";
-import * as Taste from "./taste.js?v=20261222v";
+import { CONFIG } from "./config.js?v=20261222w";
+import { createStore } from "./store.js?v=20261222w";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222w";
+import { ICON, EMOJI } from "./icons.js?v=20261222w";
+import * as Taste from "./taste.js?v=20261222w";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -2418,6 +2418,8 @@ async function syncSteamWish(manual = false) {
   if (!items.length) { if (manual) toast("A Steam não mostrou nenhum jogo. A lista está vazia ou o seu perfil está privado."); return; }
   const last = S.me.steam_wish || [], now = new Set(items.map((x) => x.appid)), done = new Set(last.filter((a) => now.has(a)));
   const novos = items.filter((x) => x.name && !done.has(x.appid)).slice(0, manual ? 300 : 10), foi = last.filter((a) => !now.has(a));
+  // saiu da lista e não está na biblioteca salva: relê a biblioteca, porque pode ter sido comprado agora
+  if (manual && foi.some((x) => !libGame(S.me.id, x))) await autoSteamSync(true);
   if (manual && novos.length) $modal.innerHTML = `<div class="modal-bg"></div><div class="modal sm" role="dialog" aria-modal="true"><div class="modal-b">
     <h2>Trazendo sua lista de desejos</h2><p class="muted small">Buscando capa e gênero de cada jogo. Deixe esta página aberta.</p>
     <div class="meter lg"><i id="sync-bar" style="width:0%"></i></div><small class="muted" id="sync-txt">0 de ${novos.length}</small></div></div>`;
