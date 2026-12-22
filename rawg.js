@@ -1,5 +1,5 @@
 // Busca de jogos no RAWG (https://rawg.io), um banco de dados de jogos gratuito.
-import { CONFIG } from "./config.js?v=20261222s";
+import { CONFIG } from "./config.js?v=20261222t";
 
 const API = "https://api.rawg.io/api";
 export const hasRawg = () => Boolean(CONFIG.rawgKey);
