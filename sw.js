@@ -11,8 +11,10 @@ async function keep(req, res) {
 }
 self.addEventListener("fetch", (e) => {
   const req = e.request, url = new URL(req.url);
-  if (req.method !== "GET" || url.origin !== location.origin) return;
-  const net = () => fetch(req).then((res) => { if (res.ok) e.waitUntil(keep(req, res.clone()).catch(() => {})); return res; });
+  // "_" é a pergunta "qual a versão publicada?": vai direto para a internet
+  if (req.method !== "GET" || url.origin !== location.origin || url.searchParams.has("_")) return;
+  // a página em si é sempre conferida no servidor; sem isso o navegador podia abrir a de até 10 minutos atrás
+  const net = () => (req.mode === "navigate" ? fetch(req, { cache: "no-cache" }) : fetch(req)).then((res) => { if (res.ok) e.waitUntil(keep(req, res.clone()).catch(() => {})); return res; });
   // a biblioteca fixa (vendor/) tem a versão no nome: nunca muda, abre direto do aparelho
   if (url.pathname.includes("/vendor/")) { e.respondWith(caches.match(req).then((r) => r || net())); return; }
   e.respondWith(net().catch(() => caches.match(req).then((r) => r || caches.match(req, { ignoreSearch: true })).then((r) => r || caches.match("./"))));

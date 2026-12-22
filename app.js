@@ -3,11 +3,11 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261222ze";
-import { createStore } from "./store.js?v=20261222ze";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222ze";
-import { ICON, EMOJI } from "./icons.js?v=20261222ze";
-import * as Taste from "./taste.js?v=20261222ze";
+import { CONFIG } from "./config.js?v=20261222zf";
+import { createStore } from "./store.js?v=20261222zf";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222zf";
+import { ICON, EMOJI } from "./icons.js?v=20261222zf";
+import * as Taste from "./taste.js?v=20261222zf";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -586,21 +586,48 @@ async function doInstall() {
       : `<ol class="steps-l"><li>Abra o site no <b>Chrome</b> do celular.</li><li>Toque nos <b>três pontinhos</b> no canto de cima.</li><li>Escolha <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.</li></ol>`}</div></div>`;
 }
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+
+/* ---------- versão nova do site: abre sozinha, sem F5 ---------- */
+const VERSION = new URL(import.meta.url).searchParams.get("v");
+let newer = "", verAt = 0, syncing = false;
+// pergunta ao servidor qual é a versão publicada (sem usar nada guardado no navegador)
+async function checkVersion() {
+  if (!VERSION || newer || Date.now() - verAt < 30e3) return newer;
+  verAt = Date.now();
+  try {
+    const res = await fetch(`./?_=${verAt}`, { cache: "no-store", signal: AbortSignal.timeout?.(6000) }), v = res.ok && (await res.text()).match(/app\.js\?v=([\w.-]+)/)?.[1];
+    if (v && v !== VERSION) newer = v;
+  } catch { /* sem internet: fica como está */ }
+  return newer;
+}
+// nunca recarrega por cima de algo que a pessoa está fazendo
+const canReload = () => !!S.me && document.body.classList.contains("app") && !syncing && !show && !ui.draft && !ui.spinning && !userBusy()
+  && ![...$main.querySelectorAll("textarea, input:not([type=checkbox]):not([type=radio]):not([type=file])")].some((x) => x.value !== x.defaultValue);
+function applyVersion() {
+  if (!newer || !canReload()) return false;
+  // uma tentativa por versão a cada 10 minutos: se a internet ainda entregar a antiga, não fica recarregando
+  try { const [v, t] = (sessionStorage.getItem("miudinhos-versao") || "").split("|"); if (v === newer && Date.now() - +t < 600e3) return false; sessionStorage.setItem("miudinhos-versao", `${newer}|${Date.now()}`); } catch { return false; }
+  location.reload(); return true;
+}
+const freshen = () => checkVersion().then(applyVersion);
 async function boot() {
   document.title = CONFIG.groupName;
+  const first = checkVersion();
   document.documentElement.dataset.theme = CONFIG.theme || "roxo";
   try { store = await createStore(); }
   catch (e) { $main.innerHTML = `<div class="center"><h2>Não consegui conectar</h2><p>${esc(e.message)}</p></div>`; return; }
-  store.onAuthChange?.(() => start());
-  window.addEventListener("hashchange", () => { closeFloat(); if (!location.hash.startsWith("#/perfil")) ui.draft = null; ui.reactPick = null; render(); if (!keepScroll) window.scrollTo(0, 0); keepScroll = false; });
+  store.onAuthChange?.(() => start(first));
+  window.addEventListener("hashchange", () => { if (applyVersion()) return; closeFloat(); if (!location.hash.startsWith("#/perfil")) ui.draft = null; ui.reactPick = null; render(); if (!keepScroll) window.scrollTo(0, 0); keepScroll = false; });
   document.addEventListener("click", (e) => { keepScroll = !!e.target.closest?.("a[data-keep]"); }, true);
-  window.addEventListener("focus", () => softRefresh());
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") softRefresh(); });
+  window.addEventListener("focus", () => { softRefresh(); freshen(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { softRefresh(); freshen(); } });
+  window.addEventListener("pageshow", (e) => { if (e.persisted) freshen(); });
+  setInterval(() => { if (document.visibilityState === "visible") checkVersion(); }, 300e3);
   setInterval(() => { if (document.visibilityState === "visible") softRefresh(); }, 30000);
   store.onPing?.(() => setTimeout(softRefresh, 800));
-  start();
+  start(first);
 }
-async function start() {
+async function start(first) {
   const me = await store.currentUser().catch((e) => ({ error: e.message }));
   $top.innerHTML = ""; document.body.classList.remove("app");
   if (!me) return renderLogin();
@@ -609,11 +636,14 @@ async function start() {
   S.me = me;
   renderShell();
   await refresh();
+  // abriu numa versão antiga guardada: troca já, antes de começar as buscas da Steam
+  await first; if (applyVersion()) return;
   maybeOnboarding();
   queueWishPrices(); loadPendingPrices();
   setTimeout(() => needTaste(S.members.map((m) => m.id)), 2500);
   loadSocial(); setInterval(() => { if (document.visibilityState === "visible") loadSocial(); }, 180e3);
-  autoSteamSync().then(() => syncSteamWish().catch((e) => console.warn("Lista de desejos:", e.message))).then(() => syncAchievements()).catch((e) => console.warn("Conquistas:", e.message)).finally(() => syncEvents());
+  syncing = true;
+  autoSteamSync().then(() => syncSteamWish().catch((e) => console.warn("Lista de desejos:", e.message))).then(() => syncAchievements()).catch((e) => console.warn("Conquistas:", e.message)).finally(() => { syncing = false; return syncEvents(); });
 }
 // conquistas da Steam: progresso de cada jogo jogado e platina automática ao chegar a 100%
 async function syncAchievements(force = false) {
