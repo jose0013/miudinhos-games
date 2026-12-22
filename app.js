@@ -3,11 +3,11 @@
 //  • EU: tudo o que é seu (inclusive jogos e horas importados da Steam).
 //  • GRUPO: só jogos AVALIADOS pelos membros (entradas com nota). Steam não avaliada não entra.
 //  • AMIGOS: o perfil de cada um, com os dados dele.
-import { CONFIG } from "./config.js?v=20261222p";
-import { createStore } from "./store.js?v=20261222p";
-import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222p";
-import { ICON, EMOJI } from "./icons.js?v=20261222p";
-import * as Taste from "./taste.js?v=20261222p";
+import { CONFIG } from "./config.js?v=20261222q";
+import { createStore } from "./store.js?v=20261222q";
+import { hasRawg, searchGames, gameDetails } from "./rawg.js?v=20261222q";
+import { ICON, EMOJI } from "./icons.js?v=20261222q";
+import * as Taste from "./taste.js?v=20261222q";
 
 /* ============================ constantes ============================ */
 const STATUS = {
@@ -745,7 +745,7 @@ function renderJoin(suggestedName) {
 /* ============================ menu e topo ============================ */
 // ordem: visão geral, jogos, o que jogar depois, progresso ("|" separa os blocos do grupo)
 const NAV_EU = [["", "Painel", "home"], ["me", "Perfil", "user"], ["meus", "Jogos", "pad"], ["metas", "Metas", "target"], ["eu/retro", "Retrospectiva", "spark"]];
-const NAV_G = [["grupo", "Painel", "home"], ["feed", "Feed", "feed"], "|", ["jogos", "Jogos", "pad"], ["rankings", "Rankings", "trophy"], ["listas", "Listas", "list"], "|", ["desejos", "Quero comprar", "cart"], ["sorteio", "Roleta", "dice"], "|", ["metas/grupo", "Metas", "target"], ["desafios", "Conquistas", "medal"], ["retro", "Retrospectiva", "spark"]];
+const NAV_G = [["grupo", "Painel", "home"], ["feed", "Feed", "feed"], "|", ["rankings", "Rankings", "trophy"], ["jogos", "Jogos", "pad"], ["listas", "Listas", "list"], "|", ["desejos", "Quero comprar", "cart"], ["sorteio", "Roleta", "dice"], "|", ["metas/grupo", "Metas", "target"], ["desafios", "Conquistas", "medal"], ["retro", "Retrospectiva", "spark"]];
 const NAV_GRUPO = NAV_G.filter((n) => n !== "|");
 // cabeçalho de cada área do menu, com a cor dela
 const navHead = (cls, href, label, ico) => `<h2 class="nav-h ${cls}"><a href="#/${href}" ${href === "amigos" ? `data-nav="amigos"` : ""}><span class="nav-hi">${ico}</span>${label}</a></h2>`;

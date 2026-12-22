@@ -1,6 +1,6 @@
 // Gosto da galera: aprende com notas, zerados, platinas, horas e abandonos quais
 // características cada pessoa curte e calcula o quanto um jogo combina com ela.
-import { CONFIG } from "./config.js?v=20261222p";
+import { CONFIG } from "./config.js?v=20261222q";
 
 // característica -> [nome em português, quanto ela diferencia um jogo]. Marcas técnicas ficam de fora.
 export const TRAITS = {
